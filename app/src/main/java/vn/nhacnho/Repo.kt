@@ -1,0 +1,161 @@
+package vn.nhacnho
+
+import android.content.Context
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** Lưu nhắc nhở/sự kiện/báo thức và bản ghi âm dạng JSON trong SharedPreferences. */
+class Repo private constructor(context: Context) {
+    private val prefs = context.getSharedPreferences("nhacnho_data", Context.MODE_PRIVATE)
+
+    private val _items = MutableStateFlow(loadList("items") { Item.fromJson(it) })
+    val items: StateFlow<List<Item>> = _items
+
+    private val _recordings = MutableStateFlow(loadList("recordings") { Recording.fromJson(it) })
+    val recordings: StateFlow<List<Recording>> = _recordings
+
+    private val _tasks = MutableStateFlow(loadList("tasks") { Task.fromJson(it) })
+    val tasks: StateFlow<List<Task>> = _tasks
+
+    private val _notes = MutableStateFlow(loadList("notes") { Note.fromJson(it) })
+    val notes: StateFlow<List<Note>> = _notes
+
+    private val _expenses = MutableStateFlow(loadList("expenses") { Expense.fromJson(it) })
+    val expenses: StateFlow<List<Expense>> = _expenses
+
+    /** Lần đầu mở: tạo sẵn kỳ 2026.1 theo bảng điểm iCTSV. */
+    private val _drl = MutableStateFlow(
+        if (prefs.contains("drl")) loadList("drl") { DrlTerm.fromJson(it) }
+        else listOf(DrlTerm.seed2026_1(newId())).also { l -> saveList("drl", l.map { it.toJson() }) },
+    )
+    val drlTerms: StateFlow<List<DrlTerm>> = _drl
+
+    @Synchronized
+    fun newId(): Int {
+        val next = prefs.getInt("next_id", 1)
+        prefs.edit().putInt("next_id", next + 1).apply()
+        return next
+    }
+
+    // ---- Nhắc nhở / sự kiện / báo thức ----
+    fun find(id: Int): Item? = _items.value.firstOrNull { it.id == id }
+
+    @Synchronized
+    fun upsert(item: Item) = saveItems(_items.value.filter { it.id != item.id } + item)
+
+    @Synchronized
+    fun delete(id: Int) = saveItems(_items.value.filter { it.id != id })
+
+    private fun saveItems(list: List<Item>) {
+        _items.value = list
+        saveList("items", list.map { it.toJson() })
+    }
+
+    // ---- Bản ghi âm ----
+    fun findRecording(id: Int): Recording? = _recordings.value.firstOrNull { it.id == id }
+
+    @Synchronized
+    fun upsertRecording(r: Recording) = saveRecs(_recordings.value.filter { it.id != r.id } + r)
+
+    @Synchronized
+    fun deleteRecording(id: Int) = saveRecs(_recordings.value.filter { it.id != id })
+
+    private fun saveRecs(list: List<Recording>) {
+        _recordings.value = list
+        saveList("recordings", list.map { it.toJson() })
+    }
+
+    // ---- Việc cần làm ----
+    @Synchronized
+    fun upsertTask(t: Task) {
+        val list = _tasks.value
+        val idx = list.indexOfFirst { it.id == t.id }
+        saveTasks(if (idx >= 0) list.toMutableList().also { it[idx] = t } else list + t)
+    }
+
+    @Synchronized
+    fun deleteTask(id: Int) = saveTasks(_tasks.value.filter { it.id != id })
+
+    private fun saveTasks(list: List<Task>) {
+        _tasks.value = list
+        saveList("tasks", list.map { it.toJson() })
+    }
+
+    // ---- Ghi chú theo ngày ----
+    @Synchronized
+    fun upsertNote(n: Note) {
+        val list = _notes.value
+        val idx = list.indexOfFirst { it.id == n.id }
+        saveNotes(if (idx >= 0) list.toMutableList().also { it[idx] = n } else list + n)
+    }
+
+    @Synchronized
+    fun deleteNote(id: Int) = saveNotes(_notes.value.filter { it.id != id })
+
+    private fun saveNotes(list: List<Note>) {
+        _notes.value = list
+        saveList("notes", list.map { it.toJson() })
+    }
+
+    // ---- Chi tiêu ----
+    @Synchronized
+    fun upsertExpense(e: Expense) {
+        val list = _expenses.value
+        val idx = list.indexOfFirst { it.id == e.id }
+        saveExpenses(if (idx >= 0) list.toMutableList().also { it[idx] = e } else list + e)
+    }
+
+    @Synchronized
+    fun deleteExpense(id: Int) = saveExpenses(_expenses.value.filter { it.id != id })
+
+    private fun saveExpenses(list: List<Expense>) {
+        _expenses.value = list
+        saveList("expenses", list.map { it.toJson() })
+    }
+
+    // ---- Điểm rèn luyện ----
+    @Synchronized
+    fun upsertDrl(t: DrlTerm) {
+        val list = _drl.value
+        val idx = list.indexOfFirst { it.id == t.id }
+        saveDrl(if (idx >= 0) list.toMutableList().also { it[idx] = t } else list + t)
+    }
+
+    @Synchronized
+    fun deleteDrl(id: Int) = saveDrl(_drl.value.filter { it.id != id })
+
+    private fun saveDrl(list: List<DrlTerm>) {
+        _drl.value = list
+        saveList("drl", list.map { it.toJson() })
+    }
+
+    // ---- JSON ----
+    private fun saveList(key: String, list: List<JSONObject>) {
+        val arr = JSONArray()
+        list.forEach { arr.put(it) }
+        prefs.edit().putString(key, arr.toString()).apply()
+    }
+
+    private fun <T> loadList(key: String, parse: (JSONObject) -> T): List<T> {
+        val raw = prefs.getString(key, null) ?: return emptyList()
+        return try {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).mapNotNull {
+                try { parse(arr.getJSONObject(it)) } catch (e: Exception) { null }
+            }
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    companion object {
+        @Volatile
+        private var instance: Repo? = null
+
+        fun get(context: Context): Repo = instance ?: synchronized(this) {
+            instance ?: Repo(context.applicationContext).also { instance = it }
+        }
+    }
+}
