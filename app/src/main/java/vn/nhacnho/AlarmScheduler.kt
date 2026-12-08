@@ -181,7 +181,7 @@ object ItemManager {
     fun deleteForever(ctx: Context, c: Course) = Repo.get(ctx).deleteCourse(c.id)
 
     // ---- Sự kiện ĐRL (kèm mục Sự kiện để nhắc) ----
-    /** Lưu sự kiện ĐRL và tạo / cập nhật mục nhắc nhở đi kèm. */
+    /** Lưu sự kiện ĐRL và tạo / cập nhật mục nhắc nhở đi kèm (nhắc giờ bắt đầu + nhắc hạn nộp minh chứng). */
     fun saveDrlEvent(ctx: Context, e: DrlEvent): DrlEvent {
         val repo = Repo.get(ctx)
         val crit = drlItemByCode(e.criterion)
@@ -193,6 +193,7 @@ object ItemManager {
             note = buildString {
                 append("ĐRL +${e.points}đ")
                 crit?.let { append(" · mục ${it.code}") }
+                if (e.hasEnd) append("\nKết thúc: ${fmtDeadline(e.endMillis)} – nhớ nộp minh chứng trước giờ này")
                 if (e.note.isNotBlank()) append("\n${e.note}")
             },
             remindBeforeMin = e.remindBeforeMin,
@@ -203,9 +204,46 @@ object ItemManager {
             linked?.let { AlarmScheduler.cancel(ctx, it.id) }
             linked ?: item
         } else save(ctx, item)
-        val saved = e.copy(id = if (e.id == 0) repo.newId() else e.id, itemId = savedItem.id)
+        val withId = e.copy(id = if (e.id == 0) repo.newId() else e.id, itemId = savedItem.id)
+        val saved = withId.copy(deadlineItemId = syncDeadline(ctx, withId))
         repo.upsertDrlEvent(saved)
         return saved
+    }
+
+    /**
+     * Tạo / cập nhật / tắt mục nhắc "sắp hết hạn nộp minh chứng" của sự kiện. Trả về id mục (0 nếu không có).
+     * Nếu giờ nhắc đã qua nhưng chưa hết hạn (vd thêm sự kiện sát giờ) thì nhắc ngay sau ~1 phút.
+     */
+    private fun syncDeadline(ctx: Context, e: DrlEvent): Int {
+        val repo = Repo.get(ctx)
+        val linked = repo.find(e.deadlineItemId)?.takeIf { !it.inTrash }
+        if (!e.hasEnd) {
+            linked?.let { trash(ctx, it) }
+            return 0
+        }
+        val now = System.currentTimeMillis()
+        val leftMin = ((e.endMillis - now) / 60_000L).toInt()
+        val before = if (leftMin in 2..e.proofRemindBeforeMin) leftMin - 1 else e.proofRemindBeforeMin
+        val item = (linked ?: Item(0, ItemType.EVENT, "")).copy(
+            title = "$DRL_DEADLINE_PREFIX${e.title}",
+            timeMillis = e.endMillis,
+            note = "Sự kiện ĐRL sắp kết thúc (${fmtDeadline(e.endMillis)}). Quá giờ này sẽ không gửi được minh chứng – " +
+                "bổ sung minh chứng ngay!",
+            remindBeforeMin = before,
+            enabled = e.needsProof(now),
+        )
+        return save(ctx, item).id
+    }
+
+    private fun fmtDeadline(ms: Long): String =
+        java.text.SimpleDateFormat("HH:mm dd/MM/yyyy", java.util.Locale.getDefault()).format(java.util.Date(ms))
+
+    /** Tích / bỏ tích "đã nộp minh chứng" → tắt / bật lại nhắc hạn nộp. */
+    fun setProofSubmitted(ctx: Context, e: DrlEvent, done: Boolean) {
+        if (e.proofSubmitted == done) return
+        val updated = e.copy(proofSubmitted = done)
+        Repo.get(ctx).upsertDrlEvent(updated.copy(deadlineItemId = syncDeadline(ctx, updated)))
+        if (done) Notifications.cancel(ctx, e.deadlineItemId)
     }
 
     /** Đánh dấu đã tham gia / bỏ đánh dấu → cộng / trừ điểm vào tiêu chí của kỳ. */
@@ -231,16 +269,19 @@ object ItemManager {
 
     fun trash(ctx: Context, e: DrlEvent) {
         Repo.get(ctx).find(e.itemId)?.takeIf { !it.inTrash }?.let { trash(ctx, it) }
+        Repo.get(ctx).find(e.deadlineItemId)?.takeIf { !it.inTrash }?.let { trash(ctx, it) }
         Repo.get(ctx).upsertDrlEvent(e.copy(deletedAt = System.currentTimeMillis()))
     }
 
     fun restore(ctx: Context, e: DrlEvent) {
         Repo.get(ctx).find(e.itemId)?.takeIf { it.inTrash }?.let { restore(ctx, it) }
+        Repo.get(ctx).find(e.deadlineItemId)?.takeIf { it.inTrash }?.let { restore(ctx, it) }
         Repo.get(ctx).upsertDrlEvent(e.copy(deletedAt = 0L))
     }
 
     fun deleteForever(ctx: Context, e: DrlEvent) {
         Repo.get(ctx).find(e.itemId)?.takeIf { it.inTrash }?.let { deleteForever(ctx, it) }
+        Repo.get(ctx).find(e.deadlineItemId)?.takeIf { it.inTrash }?.let { deleteForever(ctx, it) }
         Repo.get(ctx).deleteDrlEvent(e.id)
     }
 
