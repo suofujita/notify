@@ -32,6 +32,12 @@ class Repo private constructor(context: Context) {
     )
     val drlTerms: StateFlow<List<DrlTerm>> = _drl
 
+    private val _courses = MutableStateFlow(loadList("courses") { Course.fromJson(it) })
+    val courses: StateFlow<List<Course>> = _courses
+
+    private val _drlEvents = MutableStateFlow(loadList("drl_events") { DrlEvent.fromJson(it) })
+    val drlEvents: StateFlow<List<DrlEvent>> = _drlEvents
+
     @Synchronized
     fun newId(): Int {
         val next = prefs.getInt("next_id", 1)
@@ -129,6 +135,38 @@ class Repo private constructor(context: Context) {
     private fun saveDrl(list: List<DrlTerm>) {
         _drl.value = list
         saveList("drl", list.map { it.toJson() })
+    }
+
+    // ---- Kết quả học tập ----
+    @Synchronized
+    fun upsertCourse(c: Course) {
+        val list = _courses.value
+        val idx = list.indexOfFirst { it.id == c.id }
+        saveCourses(if (idx >= 0) list.toMutableList().also { it[idx] = c } else list + c)
+    }
+
+    @Synchronized
+    fun deleteCourse(id: Int) = saveCourses(_courses.value.filter { it.id != id })
+
+    private fun saveCourses(list: List<Course>) {
+        _courses.value = list
+        saveList("courses", list.map { it.toJson() })
+    }
+
+    // ---- Sự kiện ĐRL ----
+    @Synchronized
+    fun upsertDrlEvent(e: DrlEvent) {
+        val list = _drlEvents.value
+        val idx = list.indexOfFirst { it.id == e.id }
+        saveDrlEvents(if (idx >= 0) list.toMutableList().also { it[idx] = e } else list + e)
+    }
+
+    @Synchronized
+    fun deleteDrlEvent(id: Int) = saveDrlEvents(_drlEvents.value.filter { it.id != id })
+
+    private fun saveDrlEvents(list: List<DrlEvent>) {
+        _drlEvents.value = list
+        saveList("drl_events", list.map { it.toJson() })
     }
 
     // ---- JSON ----

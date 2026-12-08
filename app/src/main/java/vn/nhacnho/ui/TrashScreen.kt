@@ -58,11 +58,15 @@ fun TrashScreen() {
     val notes by repo.notes.collectAsState()
     val expenses by repo.expenses.collectAsState()
     val drl by repo.drlTerms.collectAsState()
+    val courses by repo.courses.collectAsState()
+    val drlEvents by repo.drlEvents.collectAsState()
     var confirmEmpty by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf<TrashEntry?>(null) }
 
     val entries = buildList {
-        items.filter { it.inTrash }.forEach { x ->
+        // mục nhắc đi kèm sự kiện ĐRL được khôi phục / xoá cùng sự kiện đó
+        val linked = drlEvents.filter { it.inTrash }.map { it.itemId }.toSet()
+        items.filter { it.inTrash && it.id !in linked }.forEach { x ->
             add(TrashEntry("i${x.id}", x.type.label, x.title, x.deletedAt,
                 { ItemManager.restore(ctx, x) }, { ItemManager.deleteForever(ctx, x) }))
         }
@@ -84,6 +88,14 @@ fun TrashScreen() {
         }
         drl.filter { it.inTrash }.forEach { x ->
             add(TrashEntry("d${x.id}", "Điểm rèn luyện", "Kỳ ${x.name} · ${x.total} điểm", x.deletedAt,
+                { ItemManager.restore(ctx, x) }, { ItemManager.deleteForever(ctx, x) }))
+        }
+        courses.filter { it.inTrash }.forEach { x ->
+            add(TrashEntry("c${x.id}", "Môn học", "${x.name} (${x.term})", x.deletedAt,
+                { ItemManager.restore(ctx, x) }, { ItemManager.deleteForever(ctx, x) }))
+        }
+        drlEvents.filter { it.inTrash }.forEach { x ->
+            add(TrashEntry("de${x.id}", "Sự kiện ĐRL", x.title, x.deletedAt,
                 { ItemManager.restore(ctx, x) }, { ItemManager.deleteForever(ctx, x) }))
         }
     }.sortedByDescending { it.deletedAt }

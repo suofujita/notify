@@ -1,0 +1,568 @@
+package vn.nhacnho.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import vn.nhacnho.Course
+import vn.nhacnho.GRADES
+import vn.nhacnho.Grade
+import vn.nhacnho.Repo
+import vn.nhacnho.academicRank
+import vn.nhacnho.accumulatedCredits
+import vn.nhacnho.cpa
+import vn.nhacnho.fmtScore
+import vn.nhacnho.gradeOf
+import vn.nhacnho.projectedGpa
+import vn.nhacnho.targetGpa
+import vn.nhacnho.termGpa
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.runtime.mutableIntStateOf
+
+private const val ALL = "__all__"
+
+private fun termKey(name: String) = name.trim().padStart(10, '0')
+
+fun gradeColor(g: Grade?): Color = when (g?.letter) {
+    "A+", "A" -> Color(0xFF2E7D32)
+    "B+", "B" -> Color(0xFF1565C0)
+    "C+", "C" -> Color(0xFFEF6C00)
+    "D+", "D" -> Color(0xFFD84315)
+    "F" -> Color(0xFFC62828)
+    else -> Color.Gray
+}
+
+private fun fmt2(x: Double?) = x?.let { String.format(java.util.Locale.US, "%.2f", it) } ?: "—"
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun StudyScreen(onDelete: (Course) -> Unit) {
+    val ctx = LocalContext.current
+    val repo = remember { Repo.get(ctx) }
+    val all by repo.courses.collectAsState()
+    val active = all.filter { !it.inTrash }
+    val terms = active.map { it.term }.distinct().sortedBy { termKey(it) }
+    var selected by rememberSaveable { mutableStateOf<String?>(null) }
+    var tab by rememberSaveable { mutableIntStateOf(0) } // 0 = điểm chính thức, 1 = mục tiêu
+    val term = when {
+        selected == ALL -> ALL
+        selected != null && selected in terms -> selected!!
+        else -> terms.lastOrNull() ?: "2026.1"
+    }
+    var editing by remember { mutableStateOf<Course?>(null) }
+
+    val list = if (term == ALL) active.sortedWith(compareByDescending<Course> { termKey(it.term) }.thenBy { it.createdAt })
+    else active.filter { it.term == term }.sortedBy { it.createdAt }
+
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+                listOf("📋 Điểm chính thức", "🎯 Mục tiêu").forEachIndexed { i, label ->
+                    SegmentedButton(
+                        selected = tab == i,
+                        onClick = { tab = i },
+                        shape = SegmentedButtonDefaults.itemShape(i, 2),
+                    ) { Text(label) }
+                }
+            }
+            // ---- Chọn kỳ ----
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                (terms.ifEmpty { listOf(term) }).forEach { t ->
+                    FilterChip(selected = term == t, onClick = { selected = t }, label = { Text(t) })
+                }
+                FilterChip(selected = term == ALL, onClick = { selected = ALL }, label = { Text("Tất cả") })
+            }
+
+            if (tab == 0) {
+                OfficialSummary(active, terms, term) { selected = it }
+            } else {
+                TargetSummary(active, terms, term)
+            }
+
+            if (list.isEmpty()) {
+                Text(
+                    "Chưa có môn học nào. Bấm \"＋ Môn học\" để thêm.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(24.dp),
+                )
+            }
+            list.forEach { c ->
+                if (tab == 0) OfficialCard(c, showTerm = term == ALL) { editing = c }
+                else TargetCard(c, showTerm = term == ALL) { editing = c }
+            }
+            Spacer(Modifier.height(96.dp))
+        }
+
+        ExtendedFloatingActionButton(
+            onClick = { editing = Course(0, if (term == ALL) (terms.lastOrNull() ?: "2026.1") else term, "") },
+            icon = { Icon(Icons.Default.Add, contentDescription = null) },
+            text = { Text("Môn học") },
+            modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+        )
+    }
+
+    editing?.let { c ->
+        CourseDialog(
+            initial = c,
+            terms = terms,
+            onDismiss = { editing = null },
+            onSave = { saved ->
+                repo.upsertCourse(if (saved.id == 0) saved.copy(id = repo.newId()) else saved)
+                selected = saved.term
+                editing = null
+            },
+            onDelete = { editing = null; onDelete(it) },
+        )
+    }
+}
+
+/** Tab Điểm chính thức: GPA thực tế, CPA, biểu đồ. */
+@Composable
+private fun OfficialSummary(active: List<Course>, terms: List<String>, term: String, onPickTerm: (String) -> Unit) {
+    val cpaValue = cpa(active)
+    Card(Modifier.fillMaxWidth().padding(12.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (term != ALL) {
+                val inTerm = active.filter { it.term == term }
+                val gpa = termGpa(inTerm)
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text("GPA kỳ $term  ", style = MaterialTheme.typography.titleSmall)
+                    Text(fmt2(gpa), fontSize = 30.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                    gpa?.let { Text("  ${academicRank(it)}", style = MaterialTheme.typography.labelLarge) }
+                }
+                Text(
+                    "${inTerm.sumOf { it.credits }} tín chỉ · ${inTerm.count { it.grade != null }}/${inTerm.size} môn đã có điểm",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                HorizontalDivider(Modifier.padding(vertical = 4.dp))
+            }
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text("CPA  ", style = MaterialTheme.typography.titleSmall)
+                Text(fmt2(cpaValue), fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                cpaValue?.let { Text("  ${academicRank(it)}", style = MaterialTheme.typography.labelLarge) }
+            }
+            Text(
+                "Tích lũy ${accumulatedCredits(active)} tín chỉ (môn học lại tính lần cao nhất)",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+    val gpas = terms.map { t -> t to termGpa(active.filter { it.term == t }) }.filter { it.second != null }
+    if (gpas.size >= 2) {
+        Text(
+            "GPA qua các kỳ",
+            style = MaterialTheme.typography.titleSmall,
+            modifier = Modifier.padding(start = 16.dp, bottom = 8.dp),
+        )
+        BarChart(
+            values = gpas.map { Math.round(it.second!! * 100) },
+            labels = gpas.map { it.first },
+            highlight = gpas.indexOfFirst { it.first == term },
+            onBarClick = { onPickTerm(gpas[it].first) },
+            valueLabel = { v -> fmt2(v / 100.0) },
+            modifier = Modifier.fillMaxWidth().height(160.dp).padding(horizontal = 12.dp),
+        )
+        Spacer(Modifier.height(8.dp))
+    }
+}
+
+/** Tab Mục tiêu: GPA dự kiến của kỳ theo mục tiêu từng môn. */
+@Composable
+private fun TargetSummary(active: List<Course>, terms: List<String>, term: String) {
+    Card(Modifier.fillMaxWidth().padding(12.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            val shown = if (term == ALL) terms else listOf(term)
+            shown.forEach { t ->
+                val inTerm = active.filter { it.term == t }
+                val goal = targetGpa(inTerm)
+                val real = termGpa(inTerm)
+                val mixed = projectedGpa(inTerm)
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text("GPA dự kiến kỳ $t  ", style = MaterialTheme.typography.titleSmall)
+                    Text(fmt2(goal), fontSize = if (term == ALL) 22.sp else 30.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.tertiary)
+                    goal?.let { Text("  ${academicRank(it)}", style = MaterialTheme.typography.labelLarge) }
+                }
+                val noTarget = inTerm.count { it.inGpa && it.targetGrade == null }
+                Text(
+                    buildString {
+                        append("Tính theo điểm chữ mục tiêu của ${inTerm.count { it.inGpa && it.targetGrade != null }} môn")
+                        if (noTarget > 0) append(" · $noTarget môn chưa đặt mục tiêu")
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (real != null) {
+                    Text(
+                        "GPA thực tế hiện tại: ${fmt2(real)}" +
+                            (if (mixed != null && mixed != real) " · nếu các môn còn lại đạt mục tiêu: ${fmt2(mixed)}" else ""),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                if (term == ALL) HorizontalDivider(Modifier.padding(vertical = 4.dp))
+            }
+            if (shown.isEmpty()) Text("Chưa có môn học nào.")
+        }
+    }
+}
+
+@Composable
+private fun CourseHeader(c: Course, showTerm: Boolean, badge: Grade?, badgeLabel: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(c.name, style = MaterialTheme.typography.titleMedium)
+            Text(
+                buildString {
+                    if (showTerm) append("${c.term} · ")
+                    append("${c.credits} TC · ")
+                    append(if (c.weight >= 1.0) "Chỉ cuối kỳ" else "QT ${Math.round((1 - c.weight) * 100)}% – CK ${Math.round(c.weight * 100)}%")
+                    if (!c.inGpa) append(" · không tính GPA")
+                },
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Surface(shape = RoundedCornerShape(12.dp), color = gradeColor(badge).copy(alpha = 0.15f)) {
+            Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(badgeLabel, style = MaterialTheme.typography.labelSmall, color = gradeColor(badge))
+                Text(badge?.letter ?: "—", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = gradeColor(badge))
+                Text(badge?.let { "hệ 4: ${fmtScore(it.point)}" } ?: "", style = MaterialTheme.typography.labelSmall, color = gradeColor(badge))
+            }
+        }
+    }
+}
+
+/** Thẻ môn ở tab Điểm chính thức. */
+@Composable
+private fun OfficialCard(c: Course, showTerm: Boolean, onClick: () -> Unit) {
+    val g = c.grade
+    Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).clickable(onClick = onClick)) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            CourseHeader(c, showTerm, g, "Điểm chữ")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ScoreBox("Quá trình", if (c.weight >= 1.0) "—" else c.process?.let { fmtScore(it) } ?: "?", Modifier.weight(1f))
+                ScoreBox("Cuối kỳ", c.final?.let { fmtScore(it) } ?: "?", Modifier.weight(1f))
+                ScoreBox("Điểm HP", c.score?.let { fmtScore(it) } ?: "?", Modifier.weight(1f), bold = true)
+                ScoreBox("Điểm chữ", g?.letter ?: "?", Modifier.weight(1f), bold = true, color = gradeColor(g))
+            }
+            if (c.failedComponent) {
+                Text("⚠️ Có điểm thành phần dưới 3 (điểm liệt) → F", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            }
+            c.targetGrade?.let { t ->
+                Text(
+                    when {
+                        g == null -> "🎯 Mục tiêu ${t.letter}"
+                        g.point >= t.point && g.letter != "F" -> "🎯 Mục tiêu ${t.letter} – ✓ đã đạt"
+                        else -> "🎯 Mục tiêu ${t.letter} – ✗ chưa đạt"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+    }
+}
+
+/** Thẻ môn ở tab Mục tiêu. */
+@Composable
+private fun TargetCard(c: Course, showTerm: Boolean, onClick: () -> Unit) {
+    val t = c.targetGrade
+    val g = c.grade
+    Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).clickable(onClick = onClick)) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            CourseHeader(c, showTerm, t, "Mục tiêu")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ScoreBox("QT mục tiêu", if (c.weight >= 1.0) "—" else c.targetProcess?.let { fmtScore(it) } ?: "?", Modifier.weight(1f))
+                ScoreBox("CK mục tiêu", c.targetFinal?.let { fmtScore(it) } ?: "?", Modifier.weight(1f))
+                ScoreBox("HP mục tiêu", c.targetScore?.let { fmtScore(it) } ?: "?", Modifier.weight(1f), bold = true)
+                ScoreBox("Chữ", t?.letter ?: "?", Modifier.weight(1f), bold = true, color = gradeColor(t))
+            }
+            val status = when {
+                t == null -> "Chưa đặt mục tiêu – chạm để đặt"
+                g != null -> if (g.point >= t.point && g.letter != "F") "✓ Thực tế ${g.letter} – đã đạt mục tiêu"
+                else "✗ Thực tế ${g.letter} – chưa đạt mục tiêu"
+                else -> {
+                    val need = c.neededFinal()
+                    when {
+                        need == null -> "Nhập điểm QT chính thức để biết cần bao nhiêu điểm cuối kỳ"
+                        need > 10.0 -> "Với QT hiện tại (${fmtScore(c.process ?: 0.0)}) không thể đạt ${t.letter} 😢"
+                        else -> "Với QT hiện tại ${fmtScore(c.process ?: 0.0)} → cần cuối kỳ ≥ ${fmtScore(need)} để đạt ${t.letter}"
+                    }
+                }
+            }
+            Text(status, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+        }
+    }
+}
+
+@Composable
+private fun ScoreBox(label: String, value: String, modifier: Modifier, bold: Boolean = false, color: Color = Color.Unspecified) {
+    Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceVariant, modifier = modifier) {
+        Column(Modifier.padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(value, fontSize = 18.sp, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal, color = color)
+        }
+    }
+}
+
+/** "7,5" → 7.5; rỗng → null; ngoài 0–10 → lỗi. */
+private fun parseScore(s: String): Double? = s.replace(',', '.').trim().toDoubleOrNull()
+
+private fun cleanScoreInput(s: String): String {
+    val t = s.replace(',', '.').filter { it.isDigit() || it == '.' }
+    val i = t.indexOf('.')
+    return (if (i < 0) t else t.substring(0, i + 1) + t.substring(i + 1).replace(".", "")).take(5)
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CourseDialog(
+    initial: Course,
+    terms: List<String>,
+    onDismiss: () -> Unit,
+    onSave: (Course) -> Unit,
+    onDelete: (Course) -> Unit,
+) {
+    var name by remember { mutableStateOf(initial.name) }
+    var term by remember { mutableStateOf(initial.term) }
+    var credits by remember { mutableStateOf(initial.credits.toString()) }
+    var weight by remember { mutableStateOf(initial.weight) }
+    var process by remember { mutableStateOf(initial.process?.let { fmtScore(it) } ?: "") }
+    var final by remember { mutableStateOf(initial.final?.let { fmtScore(it) } ?: "") }
+    var target by remember { mutableStateOf(initial.target) }
+    var tProcess by remember { mutableStateOf(initial.targetProcess?.let { fmtScore(it) } ?: "") }
+    var tFinal by remember { mutableStateOf(initial.targetFinal?.let { fmtScore(it) } ?: "") }
+    var inGpa by remember { mutableStateOf(initial.inGpa) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val isNew = initial.id == 0
+
+    val preview = Course(
+        0, term, name, credits.toIntOrNull() ?: 0, weight,
+        parseScore(process), parseScore(final), target, parseScore(tProcess), parseScore(tFinal), inGpa,
+    )
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (isNew) "Thêm môn học" else "Sửa môn học") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = name, onValueChange = { name = it; error = null },
+                    label = { Text("Tên môn (vd: Vi xử lý)") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = term, onValueChange = { term = it },
+                    label = { Text("Học kỳ (vd 2026.1)") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                )
+                if (terms.isNotEmpty()) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        terms.forEach { t -> FilterChip(selected = term == t, onClick = { term = t }, label = { Text(t) }) }
+                    }
+                }
+                Text("Số tín chỉ", style = MaterialTheme.typography.labelLarge)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    (1..5).forEach { n ->
+                        FilterChip(selected = credits == "$n", onClick = { credits = "$n" }, label = { Text("$n") })
+                    }
+                    OutlinedTextField(
+                        value = credits, onValueChange = { s -> credits = s.filter { it.isDigit() }.take(2) },
+                        singleLine = true, modifier = Modifier.width(72.dp),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    )
+                }
+                Text("Trọng số (quá trình – cuối kỳ)", style = MaterialTheme.typography.labelLarge)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(0.5, 0.6, 0.7, 0.8, 1.0).forEach { w ->
+                        FilterChip(
+                            selected = weight == w,
+                            onClick = { weight = w },
+                            label = { Text(if (w >= 1.0) "Chỉ CK" else "${Math.round((1 - w) * 10)}–${Math.round(w * 10)}") },
+                        )
+                    }
+                }
+                HorizontalDivider()
+                Text("📋 Điểm chính thức", style = MaterialTheme.typography.titleSmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (weight < 1.0) {
+                        OutlinedTextField(
+                            value = process, onValueChange = { process = cleanScoreInput(it); error = null },
+                            label = { Text("Điểm QT") }, singleLine = true, modifier = Modifier.weight(1f),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        )
+                    }
+                    OutlinedTextField(
+                        value = final, onValueChange = { final = cleanScoreInput(it); error = null },
+                        label = { Text("Điểm CK") }, singleLine = true, modifier = Modifier.weight(1f),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    )
+                }
+                preview.grade?.let { g ->
+                    Text(
+                        "→ Điểm HP ${fmtScore(preview.score!!)} · điểm chữ ${g.letter} · hệ 4: ${fmtScore(g.point)}",
+                        fontWeight = FontWeight.SemiBold,
+                        color = gradeColor(g),
+                    )
+                }
+                HorizontalDivider()
+                Text("🎯 Mục tiêu", style = MaterialTheme.typography.titleSmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (weight < 1.0) {
+                        OutlinedTextField(
+                            value = tProcess, onValueChange = { tProcess = cleanScoreInput(it); error = null },
+                            label = { Text("QT mục tiêu") }, singleLine = true, modifier = Modifier.weight(1f),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        )
+                    }
+                    OutlinedTextField(
+                        value = tFinal, onValueChange = { tFinal = cleanScoreInput(it); error = null },
+                        label = { Text("CK mục tiêu") }, singleLine = true, modifier = Modifier.weight(1f),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    )
+                }
+                Text(
+                    "Điểm chữ mục tiêu (bỏ trống thì tự quy đổi từ QT/CK mục tiêu)",
+                    style = MaterialTheme.typography.labelLarge,
+                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    GRADES.dropLast(1).forEach { g ->
+                        FilterChip(
+                            selected = target == g.letter,
+                            onClick = { target = if (target == g.letter) "" else g.letter },
+                            label = { Text(g.letter) },
+                        )
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Tính vào GPA/CPA", Modifier.weight(1f))
+                    Switch(checked = inGpa, onCheckedChange = { inGpa = it })
+                }
+                Text(
+                    "Tắt cho các môn không tính điểm trung bình (GDTC, GDQP-AN…)",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+
+                // Xem trước mục tiêu
+                Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
+                    Column(Modifier.fillMaxWidth().padding(10.dp)) {
+                        val tg = preview.targetGrade
+                        Text(
+                            when {
+                                tg == null -> "Chưa đặt mục tiêu"
+                                preview.targetScore != null && target.isEmpty() ->
+                                    "Mục tiêu: HP ${fmtScore(preview.targetScore!!)} → ${tg.letter} (hệ 4: ${fmtScore(tg.point)})"
+                                else -> "Mục tiêu: ${tg.letter} (≥ ${fmtScore(tg.min)}, hệ 4: ${fmtScore(tg.point)})"
+                            },
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        val need = preview.neededFinal()
+                        if (preview.grade == null && need != null && tg != null) {
+                            Text(
+                                if (need > 10) "Với QT chính thức hiện tại không thể đạt ${tg.letter}"
+                                else "Với QT chính thức hiện tại cần cuối kỳ ≥ ${fmtScore(need)}",
+                            )
+                        }
+                        if (preview.failedComponent) Text("⚠️ Điểm chính thức có điểm liệt (< 3) → F", color = MaterialTheme.colorScheme.error)
+                    }
+                }
+                Text(
+                    "Quy đổi: " + GRADES.dropLast(1).joinToString(" · ") { "${it.letter} ≥${fmtScore(it.min)}" } + " · F <4",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val p = parseScore(process)
+                val f = parseScore(final)
+                val cr = credits.toIntOrNull() ?: 0
+                error = when {
+                    name.isBlank() -> "Nhập tên môn"
+                    term.isBlank() -> "Nhập học kỳ"
+                    cr <= 0 -> "Số tín chỉ phải > 0"
+                    process.isNotBlank() && (p == null || p > 10) -> "Điểm QT phải từ 0 đến 10"
+                    final.isNotBlank() && (f == null || f > 10) -> "Điểm CK phải từ 0 đến 10"
+                    tProcess.isNotBlank() && (parseScore(tProcess) ?: 99.0) > 10 -> "QT mục tiêu phải từ 0 đến 10"
+                    tFinal.isNotBlank() && (parseScore(tFinal) ?: 99.0) > 10 -> "CK mục tiêu phải từ 0 đến 10"
+                    else -> null
+                }
+                if (error == null) {
+                    onSave(
+                        initial.copy(
+                            name = name.trim(), term = term.trim(), credits = cr, weight = weight,
+                            process = if (weight >= 1.0) null else p, final = f, target = target, inGpa = inGpa,
+                            targetProcess = if (weight >= 1.0) null else parseScore(tProcess),
+                            targetFinal = parseScore(tFinal),
+                        ),
+                    )
+                }
+            }) { Text("Lưu") }
+        },
+        dismissButton = {
+            Row {
+                if (!isNew) {
+                    TextButton(
+                        onClick = { onDelete(initial) },
+                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    ) { Text("Xoá") }
+                }
+                TextButton(onClick = onDismiss) { Text("Huỷ") }
+            }
+        },
+    )
+}
+
+@Suppress("unused")
+private fun letterOf(score: Double) = gradeOf(score).letter

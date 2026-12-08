@@ -49,6 +49,12 @@ import vn.nhacnho.dayToMillis
 import vn.nhacnho.fileSize
 import java.util.Calendar
 
+/** "Thứ 2" … "Thứ 7", "Chủ nhật". */
+fun weekdayVi(ms: Long): String {
+    val d = Calendar.getInstance().apply { timeInMillis = ms }.get(Calendar.DAY_OF_WEEK)
+    return if (d == Calendar.SUNDAY) "Chủ nhật" else "Thứ $d"
+}
+
 /** ◀  Thứ 2, 07/12/2026  ▶ — chạm vào ngày để chọn từ lịch. */
 @Composable
 fun DayNavigator(day: String, onChange: (String) -> Unit) {

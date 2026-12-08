@@ -110,6 +110,7 @@ enum class Section(val icon: String, val label: String) {
     TASKS("✅", "Việc cần làm"),
     NOTES("📒", "Ghi chú ngày"),
     EXPENSES("💸", "Chi tiêu"),
+    STUDY("🎓", "Kết quả học tập"),
     DRL("🏅", "Điểm rèn luyện"),
     RECORDER("🎙", "Ghi âm"),
     CALC("🧮", "Máy tính"),
@@ -135,6 +136,7 @@ fun MainScreen(resumeTick: Int, openId: Int, onOpenHandled: () -> Unit) {
     val allNotes by repo.notes.collectAsState()
     val allExpenses by repo.expenses.collectAsState()
     val allDrl by repo.drlTerms.collectAsState()
+    val allCourses by repo.courses.collectAsState()
     var section by rememberSaveable { mutableStateOf(Section.HOME) }
     var editing by remember { mutableStateOf<Item?>(null) }
     var viewingId by remember { mutableIntStateOf(-1) }
@@ -143,7 +145,7 @@ fun MainScreen(resumeTick: Int, openId: Int, onOpenHandled: () -> Unit) {
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val trashCount = allItems.count { it.inTrash } + allRecs.count { it.inTrash } +
         allTasks.count { it.inTrash } + allNotes.count { it.inTrash } + allExpenses.count { it.inTrash } +
-        allDrl.count { it.inTrash }
+        allDrl.count { it.inTrash } + allCourses.count { it.inTrash }
     val todoCount = allTasks.count { !it.inTrash && !it.done }
 
     /** Xoá → vào thùng rác, kèm nút Hoàn tác. */
@@ -275,10 +277,20 @@ fun MainScreen(resumeTick: Int, openId: Int, onOpenHandled: () -> Unit) {
                         ItemManager.trash(ctx, n)
                         undoable(n.text.take(30).ifBlank { "ghi chú" }) { ItemManager.restore(ctx, n) }
                     })
-                    Section.DRL -> DrlScreen(onDelete = { t ->
-                        ItemManager.trash(ctx, t)
-                        undoable("ĐRL kỳ ${t.name}") { ItemManager.restore(ctx, t) }
+                    Section.STUDY -> StudyScreen(onDelete = { c ->
+                        ItemManager.trash(ctx, c)
+                        undoable(c.name) { ItemManager.restore(ctx, c) }
                     })
+                    Section.DRL -> DrlScreen(
+                        onDelete = { t ->
+                            ItemManager.trash(ctx, t)
+                            undoable("ĐRL kỳ ${t.name}") { ItemManager.restore(ctx, t) }
+                        },
+                        onDeleteEvent = { e ->
+                            ItemManager.trash(ctx, e)
+                            undoable(e.title) { ItemManager.restore(ctx, Repo.get(ctx).drlEvents.value.firstOrNull { it.id == e.id } ?: e) }
+                        },
+                    )
                     Section.EXPENSES -> ExpensesScreen(onDelete = { e ->
                         ItemManager.trash(ctx, e)
                         undoable("${e.category} ${vnd(e.amount)}") { ItemManager.restore(ctx, e) }

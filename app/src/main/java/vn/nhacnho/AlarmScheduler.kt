@@ -172,6 +172,78 @@ object ItemManager {
         Media.delete(t.allPaths)
     }
 
+    // ---- Môn học ----
+    fun trash(ctx: Context, c: Course) =
+        Repo.get(ctx).upsertCourse(c.copy(deletedAt = System.currentTimeMillis()))
+
+    fun restore(ctx: Context, c: Course) = Repo.get(ctx).upsertCourse(c.copy(deletedAt = 0L))
+
+    fun deleteForever(ctx: Context, c: Course) = Repo.get(ctx).deleteCourse(c.id)
+
+    // ---- Sự kiện ĐRL (kèm mục Sự kiện để nhắc) ----
+    /** Lưu sự kiện ĐRL và tạo / cập nhật mục nhắc nhở đi kèm. */
+    fun saveDrlEvent(ctx: Context, e: DrlEvent): DrlEvent {
+        val repo = Repo.get(ctx)
+        val crit = drlItemByCode(e.criterion)
+        val linked = repo.find(e.itemId)?.takeIf { !it.inTrash }
+        val item = (linked ?: Item(0, ItemType.EVENT, "")).copy(
+            title = "🏅 ${e.title}",
+            timeMillis = e.timeMillis,
+            location = e.location,
+            note = buildString {
+                append("ĐRL +${e.points}đ")
+                crit?.let { append(" · mục ${it.code}") }
+                if (e.note.isNotBlank()) append("\n${e.note}")
+            },
+            remindBeforeMin = e.remindBeforeMin,
+            enabled = true,
+        )
+        val savedItem = if (e.attended) {
+            // đã tham gia thì không cần nhắc nữa
+            linked?.let { AlarmScheduler.cancel(ctx, it.id) }
+            linked ?: item
+        } else save(ctx, item)
+        val saved = e.copy(id = if (e.id == 0) repo.newId() else e.id, itemId = savedItem.id)
+        repo.upsertDrlEvent(saved)
+        return saved
+    }
+
+    /** Đánh dấu đã tham gia / bỏ đánh dấu → cộng / trừ điểm vào tiêu chí của kỳ. */
+    fun setAttended(ctx: Context, e: DrlEvent, attended: Boolean) {
+        if (e.attended == attended) return
+        val repo = Repo.get(ctx)
+        val term = repo.drlTerms.value.firstOrNull { it.id == e.termId }
+        val crit = drlItemByCode(e.criterion)
+        if (term != null && crit != null) {
+            val cur = term.scores[crit.code] ?: 0
+            val next = (if (attended) cur + e.points else cur - e.points).coerceIn(0, crit.max)
+            val scores = term.scores.toMutableMap().apply { if (next > 0) put(crit.code, next) else remove(crit.code) }
+            val old = term.proofs[crit.code] ?: DrlProof()
+            val lines = old.text.lines().filter { it.isNotBlank() }
+            val newText = (if (attended) lines + e.title else lines - e.title).joinToString("\n")
+            val proof = old.copy(text = newText)
+            val proofs = term.proofs.toMutableMap().apply { if (proof.isEmpty) remove(crit.code) else put(crit.code, proof) }
+            repo.upsertDrl(term.copy(scores = scores, proofs = proofs))
+        }
+        repo.upsertDrlEvent(e.copy(attended = attended))
+        repo.find(e.itemId)?.let { if (attended) AlarmScheduler.cancel(ctx, it.id) else AlarmScheduler.schedule(ctx, it) }
+    }
+
+    fun trash(ctx: Context, e: DrlEvent) {
+        Repo.get(ctx).find(e.itemId)?.takeIf { !it.inTrash }?.let { trash(ctx, it) }
+        Repo.get(ctx).upsertDrlEvent(e.copy(deletedAt = System.currentTimeMillis()))
+    }
+
+    fun restore(ctx: Context, e: DrlEvent) {
+        Repo.get(ctx).find(e.itemId)?.takeIf { it.inTrash }?.let { restore(ctx, it) }
+        Repo.get(ctx).upsertDrlEvent(e.copy(deletedAt = 0L))
+    }
+
+    fun deleteForever(ctx: Context, e: DrlEvent) {
+        Repo.get(ctx).find(e.itemId)?.takeIf { it.inTrash }?.let { deleteForever(ctx, it) }
+        Repo.get(ctx).deleteDrlEvent(e.id)
+    }
+
     /** Xoá hẳn những gì đã nằm trong thùng rác quá [TRASH_DAYS] ngày. */
     fun purgeOldTrash(ctx: Context) {
         val limit = System.currentTimeMillis() - TRASH_DAYS * 24L * 3600_000L
@@ -182,6 +254,8 @@ object ItemManager {
         repo.notes.value.filter { it.inTrash && it.deletedAt < limit }.forEach { deleteForever(ctx, it) }
         repo.expenses.value.filter { it.inTrash && it.deletedAt < limit }.forEach { deleteForever(ctx, it) }
         repo.drlTerms.value.filter { it.inTrash && it.deletedAt < limit }.forEach { deleteForever(ctx, it) }
+        repo.courses.value.filter { it.inTrash && it.deletedAt < limit }.forEach { deleteForever(ctx, it) }
+        repo.drlEvents.value.filter { it.inTrash && it.deletedAt < limit }.forEach { deleteForever(ctx, it) }
     }
 
     fun emptyTrash(ctx: Context) {
@@ -192,6 +266,8 @@ object ItemManager {
         repo.notes.value.filter { it.inTrash }.forEach { deleteForever(ctx, it) }
         repo.expenses.value.filter { it.inTrash }.forEach { deleteForever(ctx, it) }
         repo.drlTerms.value.filter { it.inTrash }.forEach { deleteForever(ctx, it) }
+        repo.courses.value.filter { it.inTrash }.forEach { deleteForever(ctx, it) }
+        repo.drlEvents.value.filter { it.inTrash }.forEach { deleteForever(ctx, it) }
     }
 
     fun rescheduleAll(ctx: Context) {
