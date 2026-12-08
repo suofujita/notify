@@ -294,6 +294,7 @@ fun BarChart(
     labelEvery: Int = 1,
     highlight: Int = -1,
     onBarClick: ((Int) -> Unit)? = null,
+    valueLabel: (Long) -> String = { shortVnd(it) },
 ) {
     val barColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
     val hiColor = MaterialTheme.colorScheme.primary
@@ -339,7 +340,7 @@ fun BarChart(
                 drawText(tl, topLeft = Offset(i * slot + slot / 2 - tl.size.width / 2, size.height - labelH + 3.dp.toPx()))
             }
         }
-        drawText(measurer.measure("max ${shortVnd(values.max())}", labelStyle), topLeft = Offset(0f, 0f))
+        drawText(measurer.measure("max ${valueLabel(values.max())}", labelStyle), topLeft = Offset(0f, 0f))
     }
 }
 
