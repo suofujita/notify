@@ -104,12 +104,14 @@ fun relative(target: Long, now: Long): String {
 /** Các mục trong menu ☰. */
 enum class Section(val icon: String, val label: String) {
     HOME("🏠", "Trang chủ"),
+    CALENDAR("🗓", "Lịch"),
     REMINDER("🔔", "Nhắc nhở"),
     EVENT("📅", "Sự kiện"),
     ALARM("⏰", "Báo thức"),
     TASKS("✅", "Việc cần làm"),
     NOTES("📒", "Ghi chú ngày"),
     EXPENSES("💸", "Chi tiêu"),
+    STUDY("🎓", "Kết quả học tập"),
     DRL("🏅", "Điểm rèn luyện"),
     RECORDER("🎙", "Ghi âm"),
     CALC("🧮", "Máy tính"),
@@ -135,7 +137,9 @@ fun MainScreen(resumeTick: Int, openId: Int, onOpenHandled: () -> Unit) {
     val allNotes by repo.notes.collectAsState()
     val allExpenses by repo.expenses.collectAsState()
     val allDrl by repo.drlTerms.collectAsState()
+    val allCourses by repo.courses.collectAsState()
     var section by rememberSaveable { mutableStateOf(Section.HOME) }
+    var calDay by rememberSaveable { mutableStateOf(vn.nhacnho.dayKey(System.currentTimeMillis())) }
     var editing by remember { mutableStateOf<Item?>(null) }
     var viewingId by remember { mutableIntStateOf(-1) }
     val snackbar = remember { SnackbarHostState() }
@@ -143,7 +147,7 @@ fun MainScreen(resumeTick: Int, openId: Int, onOpenHandled: () -> Unit) {
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val trashCount = allItems.count { it.inTrash } + allRecs.count { it.inTrash } +
         allTasks.count { it.inTrash } + allNotes.count { it.inTrash } + allExpenses.count { it.inTrash } +
-        allDrl.count { it.inTrash }
+        allDrl.count { it.inTrash } + allCourses.count { it.inTrash }
     val todoCount = allTasks.count { !it.inTrash && !it.done }
 
     /** Xoá → vào thùng rác, kèm nút Hoàn tác. */
@@ -249,6 +253,11 @@ fun MainScreen(resumeTick: Int, openId: Int, onOpenHandled: () -> Unit) {
                         Icon(Icons.Default.Add, contentDescription = "Thêm")
                     }
                 }
+                if (section == Section.CALENDAR) {
+                    FloatingActionButton(onClick = { editing = blankEventOn(calDay) }) {
+                        Icon(Icons.Default.Add, contentDescription = "Thêm sự kiện")
+                    }
+                }
             },
         ) { pad ->
             Column(Modifier.padding(pad).fillMaxSize()) {
@@ -256,6 +265,14 @@ fun MainScreen(resumeTick: Int, openId: Int, onOpenHandled: () -> Unit) {
                 when (section) {
                     Section.HOME -> HomeScreen(onOpen = { section = it })
                     Section.CALC -> CalculatorScreen()
+                    Section.CALENDAR -> CalendarScreen(
+                        day = calDay,
+                        onDayChange = { calDay = it },
+                        onOpenItem = { item ->
+                            if (item.type == ItemType.ALARM) editing = item else viewingId = item.id
+                        },
+                        onOpen = { section = it },
+                    )
                     Section.TRASH -> TrashScreen()
                     Section.RECORDER -> RecorderScreen(onDelete = { rec ->
                         ItemManager.trash(ctx, rec)
@@ -275,10 +292,20 @@ fun MainScreen(resumeTick: Int, openId: Int, onOpenHandled: () -> Unit) {
                         ItemManager.trash(ctx, n)
                         undoable(n.text.take(30).ifBlank { "ghi chú" }) { ItemManager.restore(ctx, n) }
                     })
-                    Section.DRL -> DrlScreen(onDelete = { t ->
-                        ItemManager.trash(ctx, t)
-                        undoable("ĐRL kỳ ${t.name}") { ItemManager.restore(ctx, t) }
+                    Section.STUDY -> StudyScreen(onDelete = { c ->
+                        ItemManager.trash(ctx, c)
+                        undoable(c.name) { ItemManager.restore(ctx, c) }
                     })
+                    Section.DRL -> DrlScreen(
+                        onDelete = { t ->
+                            ItemManager.trash(ctx, t)
+                            undoable("ĐRL kỳ ${t.name}") { ItemManager.restore(ctx, t) }
+                        },
+                        onDeleteEvent = { e ->
+                            ItemManager.trash(ctx, e)
+                            undoable(e.title) { ItemManager.restore(ctx, Repo.get(ctx).drlEvents.value.firstOrNull { it.id == e.id } ?: e) }
+                        },
+                    )
                     Section.EXPENSES -> ExpensesScreen(onDelete = { e ->
                         ItemManager.trash(ctx, e)
                         undoable("${e.category} ${vnd(e.amount)}") { ItemManager.restore(ctx, e) }
@@ -336,6 +363,15 @@ fun MainScreen(resumeTick: Int, openId: Int, onOpenHandled: () -> Unit) {
             },
         )
     }
+}
+
+/** Sự kiện mới vào ngày [day] (giữ giờ mặc định của [Item.blank]). */
+private fun blankEventOn(day: String): Item {
+    val base = Item.blank(ItemType.EVENT)
+    val c = java.util.Calendar.getInstance().apply { timeInMillis = base.timeMillis }
+    val d = java.util.Calendar.getInstance().apply { timeInMillis = vn.nhacnho.dayToMillis(day) }
+    c.set(d.get(java.util.Calendar.YEAR), d.get(java.util.Calendar.MONTH), d.get(java.util.Calendar.DAY_OF_MONTH))
+    return base.copy(timeMillis = c.timeInMillis)
 }
 
 private fun sortItems(list: List<Item>, now: Long): List<Item> {

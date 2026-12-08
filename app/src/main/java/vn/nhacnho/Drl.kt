@@ -117,7 +117,19 @@ val DRL_TEMPLATE: List<DrlNode> = listOf(
     ),
 )
 
-fun drlTotal(scores: Map<String, Int>): Int = DRL_TEMPLATE.sumOf { it.score(scores) }.coerceAtMost(100)
+/** Một tiêu chí (mục lá) cố định của khung chấm. */
+data class DrlItem(val code: String, val group: String, val title: String, val max: Int) {
+    fun toJson(): JSONObject = JSONObject().put("code", code).put("group", group).put("title", title).put("max", max)
+
+    companion object {
+        fun fromJson(o: JSONObject) = DrlItem(o.getString("code"), o.getString("group"), o.optString("title"), o.optInt("max"))
+    }
+}
+
+/** Bộ tiêu chí mặc định lấy từ khung iCTSV. */
+val DRL_DEFAULT_ITEMS: List<DrlItem> = DRL_TEMPLATE.flatMap { s ->
+    s.children.flatMap { g -> g.children.map { DrlItem(it.code, g.code, it.title, it.max) } }
+}
 
 /** Xếp loại rèn luyện theo thang 100. */
 fun drlRank(total: Int): String = when {
@@ -160,9 +172,18 @@ data class DrlTerm(
     val target: Int = 80,
     val createdAt: Long = System.currentTimeMillis(),
     val deletedAt: Long = 0L,
+    val items: List<DrlItem>? = null, // giữ để đọc dữ liệu cũ; tiêu chí luôn là bộ cố định
 ) {
     val inTrash: Boolean get() = deletedAt > 0
-    val total: Int get() = drlTotal(scores)
+
+    /** Tiêu chí chấm cố định theo khung iCTSV – không thêm/xoá/sửa được. */
+    val criteria: List<DrlItem> get() = DRL_DEFAULT_ITEMS
+
+    fun itemsIn(groupCode: String) = criteria.filter { it.group == groupCode }
+    fun itemScore(it: DrlItem) = (scores[it.code] ?: 0).coerceIn(0, it.max)
+    fun groupScore(g: DrlNode) = itemsIn(g.code).sumOf { itemScore(it) }.coerceAtMost(g.max)
+    fun sectionScore(s: DrlNode) = s.children.sumOf { groupScore(it) }.coerceAtMost(s.max)
+    val total: Int get() = DRL_TEMPLATE.sumOf { sectionScore(it) }.coerceAtMost(100)
     val allPaths: Set<String>
         get() = proofs.values.flatMap { p -> p.images + p.docs.map { it.path } }.toSet()
 
@@ -171,12 +192,15 @@ data class DrlTerm(
         .put("createdAt", createdAt).put("deletedAt", deletedAt)
         .put("scores", JSONObject().apply { scores.forEach { (k, v) -> put(k, v) } })
         .put("proofs", JSONObject().apply { proofs.forEach { (k, v) -> put(k, v.toJson()) } })
+        .apply { items?.let { l -> put("items", JSONArray().apply { l.forEach { put(it.toJson()) } }) } }
 
     companion object {
         fun fromJson(o: JSONObject): DrlTerm {
             val s = o.optJSONObject("scores") ?: JSONObject()
             val p = o.optJSONObject("proofs") ?: JSONObject()
+            val its = o.optJSONArray("items")
             return DrlTerm(
+                items = its?.let { a -> (0 until a.length()).map { DrlItem.fromJson(a.getJSONObject(it)) } },
                 id = o.getInt("id"),
                 name = o.optString("name"),
                 scores = s.keys().asSequence().associateWith { s.getInt(it) },
@@ -215,3 +239,70 @@ data class DrlTerm(
         )
     }
 }
+
+/**
+ * Sự kiện / hoạt động sắp tham gia để lấy điểm rèn luyện.
+ * Có nhắc nhở (tạo kèm một mục Sự kiện, [itemId]); tích "đã tham gia" → cộng [points] vào tiêu chí [criterion].
+ * [endMillis] (> 0) là thời gian kết thúc: quá giờ này không gửi được minh chứng nữa, nên app nhắc trước
+ * [proofRemindBeforeMin] phút (mục nhắc riêng [deadlineItemId]) cho tới khi tích "đã nộp minh chứng".
+ */
+data class DrlEvent(
+    val id: Int,
+    val termId: Int,
+    val title: String,
+    val criterion: String, // mã tiêu chí, vd "3.1.1"
+    val points: Int,
+    val timeMillis: Long,
+    val location: String = "",
+    val note: String = "",
+    val remindBeforeMin: Int = 60,
+    val attended: Boolean = false,
+    val itemId: Int = 0, // mục Sự kiện dùng để nhắc
+    val endMillis: Long = 0L, // 0 = chưa đặt thời gian kết thúc
+    val proofRemindBeforeMin: Int = 1440,
+    val proofSubmitted: Boolean = false,
+    val deadlineItemId: Int = 0, // mục nhắc hạn nộp minh chứng
+    val createdAt: Long = System.currentTimeMillis(),
+    val deletedAt: Long = 0L,
+) {
+    val inTrash: Boolean get() = deletedAt > 0
+    val hasEnd: Boolean get() = endMillis > 0
+
+    /** Còn phải nhắc nộp minh chứng: có giờ kết thúc, chưa nộp, chưa quá hạn. */
+    fun needsProof(now: Long): Boolean = hasEnd && !proofSubmitted && endMillis > now
+
+    fun toJson(): JSONObject = JSONObject()
+        .put("id", id).put("termId", termId).put("title", title).put("criterion", criterion)
+        .put("points", points).put("time", timeMillis).put("location", location).put("note", note)
+        .put("before", remindBeforeMin).put("attended", attended).put("itemId", itemId)
+        .put("end", endMillis).put("proofBefore", proofRemindBeforeMin)
+        .put("proofDone", proofSubmitted).put("deadlineItemId", deadlineItemId)
+        .put("createdAt", createdAt).put("deletedAt", deletedAt)
+
+    companion object {
+        fun fromJson(o: JSONObject) = DrlEvent(
+            id = o.getInt("id"),
+            termId = o.optInt("termId"),
+            title = o.optString("title"),
+            criterion = o.optString("criterion"),
+            points = o.optInt("points"),
+            timeMillis = o.optLong("time"),
+            location = o.optString("location"),
+            note = o.optString("note"),
+            remindBeforeMin = o.optInt("before", 60),
+            attended = o.optBoolean("attended"),
+            itemId = o.optInt("itemId"),
+            endMillis = o.optLong("end", 0L),
+            proofRemindBeforeMin = o.optInt("proofBefore", 1440),
+            proofSubmitted = o.optBoolean("proofDone"),
+            deadlineItemId = o.optInt("deadlineItemId"),
+            createdAt = o.optLong("createdAt"),
+            deletedAt = o.optLong("deletedAt", 0L),
+        )
+    }
+}
+
+/** Tiền tố tiêu đề của mục nhắc hạn nộp minh chứng. */
+const val DRL_DEADLINE_PREFIX = "⏳ Nộp minh chứng: "
+
+fun drlItemByCode(code: String): DrlItem? = DRL_DEFAULT_ITEMS.firstOrNull { it.code == code }

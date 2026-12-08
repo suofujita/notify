@@ -14,7 +14,16 @@ import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import android.media.AudioAttributes
+import android.media.SoundPool
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.input.pointer.pointerInput
+import vn.nhacnho.R
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -87,6 +96,7 @@ fun HomeScreen(onOpen: (Section) -> Unit) {
     val expenses by repo.expenses.collectAsState()
     val recs by repo.recordings.collectAsState()
     val drl by repo.drlTerms.collectAsState()
+    val courses by repo.courses.collectAsState()
 
     var catPhoto by remember { mutableStateOf(prefs(ctx).getString("cat_photo", "").orEmpty()) }
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -163,6 +173,26 @@ fun HomeScreen(onOpen: (Section) -> Unit) {
             MiniCard("📒 Ghi chú hôm nay", "$notesToday", Modifier.weight(1f)) { onOpen(Section.NOTES) }
             MiniCard("🎙 Bản ghi âm", "$recCount", Modifier.weight(1f)) { onOpen(Section.RECORDER) }
         }
+        courses.filter { !it.inTrash }.takeIf { it.isNotEmpty() }?.let { cs ->
+            val lastTerm = cs.maxBy { it.term.padStart(10, '0') }.term
+            val gpa = vn.nhacnho.termGpa(cs.filter { it.term == lastTerm })
+            val cpaV = vn.nhacnho.cpa(cs)
+            SummaryCard("🎓 Kết quả học tập", onClick = { onOpen(Section.STUDY) }) {
+                Text(
+                    "GPA $lastTerm: " + (gpa?.let { String.format(java.util.Locale.US, "%.2f", it) } ?: "—") +
+                        " · CPA: " + (cpaV?.let { String.format(java.util.Locale.US, "%.2f", it) } ?: "—"),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                val pending = cs.filter { it.term == lastTerm && it.grade == null && it.neededFinal() != null }
+                pending.take(3).forEach { c ->
+                    val n = c.neededFinal()!!
+                    Text(
+                        if (n > 10) "• ${c.name}: khó đạt ${c.target}" else "• ${c.name}: cần CK ≥ ${vn.nhacnho.fmtScore(n)} để đạt ${c.target}",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
         drl.filter { !it.inTrash }.maxByOrNull { it.name.padStart(10, '0') }?.let { t ->
             SummaryCard("🏅 Điểm rèn luyện kỳ ${t.name}", onClick = { onOpen(Section.DRL) }) {
                 Text("${t.total}/100 · ${vn.nhacnho.drlRank(t.total)}", style = MaterialTheme.typography.titleLarge)
@@ -203,18 +233,139 @@ private fun MiniCard(title: String, value: String, modifier: Modifier, onClick: 
     }
 }
 
-/** Chú mèo: chạm vào để nghe "meo". Có ảnh riêng thì hiện ảnh, không thì mèo vẽ. */
+private fun customCatSounds(ctx: Context): List<String> =
+    prefs(ctx).getString("cat_custom", "").orEmpty().split("\n").filter { it.isNotBlank() && java.io.File(it).exists() }
+
+private fun saveCustomCatSounds(ctx: Context, list: List<String>) =
+    prefs(ctx).edit().putString("cat_custom", list.joinToString("\n")).apply()
+
+/**
+ * Bộ phát tiếng mèo. Có tiếng mèo nhà mình thì phát tiếng đó (ngẫu nhiên),
+ * không thì dùng tiếng mặc định (ngắn, nhẹ) trong res/raw.
+ */
+private class CatSounds(ctx: Context, custom: List<String>) {
+    private val pool = SoundPool.Builder()
+        .setMaxStreams(2)
+        .setAudioAttributes(
+            AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_GAME)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build(),
+        )
+        .build()
+    private val useCustom = custom.isNotEmpty()
+    private val meows = if (useCustom) custom.map { pool.load(it, 1) }
+    else listOf(R.raw.cat_mew, R.raw.cat_mew2, R.raw.cat_mrrp).map { pool.load(ctx, it, 1) }
+    private val purr = pool.load(ctx, R.raw.purr, 1)
+    private var last = -1
+
+    fun meow() {
+        var i = meows.indices.random()
+        if (meows.size > 1 && i == last) i = (i + 1) % meows.size // không lặp lại tiếng vừa kêu
+        last = i
+        // tiếng thật giữ nguyên; tiếng mặc định đổi cao độ rất nhẹ cho đỡ nhàm
+        val rate = if (useCustom) 1f else 0.95f + Math.random().toFloat() * 0.1f
+        pool.play(meows[i], 0.8f, 0.8f, 1, 0, rate)
+    }
+
+    fun purr() {
+        pool.play(purr, 0.7f, 0.7f, 1, 0, 1f)
+    }
+
+    fun release() = pool.release()
+}
+
+/** Chọn tiếng mèo nhà mình: từ bản ghi trong mục Ghi âm hoặc file âm thanh. */
+@Composable
+private fun CatSoundDialog(current: List<String>, onDismiss: () -> Unit, onChange: (List<String>) -> Unit) {
+    val ctx = LocalContext.current
+    val recs by Repo.get(ctx).recordings.collectAsState()
+    var list by remember { mutableStateOf(current) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        list = list + uris.mapNotNull { Media.importDoc(ctx, it)?.path }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("🐾 Tiếng mèo nhà mình") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "Ghi tiếng các bé ở mục 🎙 Ghi âm (mỗi đoạn vài giây là đẹp), rồi chọn ở đây. " +
+                        "Chạm mèo trên trang chủ sẽ phát ngẫu nhiên các tiếng đã chọn.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Text("Đang dùng (${list.size})", style = MaterialTheme.typography.labelLarge)
+                if (list.isEmpty()) Text("Chưa có – đang dùng tiếng mặc định", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                list.forEachIndexed { i, path ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Tiếng ${i + 1}", Modifier.width(64.dp))
+                        Box(Modifier.weight(1f)) { AudioPlayerRow(path, onDelete = { list = list - path }) }
+                    }
+                }
+                val unused = recs.filter { !it.inTrash }.sortedByDescending { it.createdAt }.take(10)
+                if (unused.isNotEmpty()) {
+                    Text("Lấy từ bản ghi âm", style = MaterialTheme.typography.labelLarge)
+                    unused.forEach { r ->
+                        TextButton(onClick = {
+                            // chép ra file riêng để xoá bản ghi gốc vẫn không mất tiếng mèo
+                            val dst = java.io.File(java.io.File(ctx.filesDir, "cat").apply { mkdirs() }, "cat_${r.id}_${System.currentTimeMillis()}.m4a")
+                            try {
+                                java.io.File(r.path).copyTo(dst, overwrite = true)
+                                list = list + dst.absolutePath
+                            } catch (e: Exception) { }
+                        }) { Text("＋ ${r.name} (${mmssShort(r.durationMs)})") }
+                    }
+                }
+                OutlinedButton(onClick = { picker.launch(arrayOf("audio/*")) }, modifier = Modifier.fillMaxWidth()) {
+                    Text("📁 Chọn file âm thanh khác")
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                Media.delete(current - list.toSet())
+                onChange(list)
+            }) { Text("Lưu") }
+        },
+        dismissButton = {
+            TextButton(onClick = {
+                Media.delete(list - current.toSet())
+                onDismiss()
+            }) { Text("Huỷ") }
+        },
+    )
+}
+
+private fun mmssShort(ms: Long) = "%d:%02d".format(ms / 60000, ms / 1000 % 60)
+
+/** Chú mèo: chạm → kêu meo, giữ lâu → rừ rừ. Có ảnh riêng thì hiện ảnh, không thì mèo vẽ. */
 @Composable
 private fun Cat(photoPath: String) {
+    val ctx = LocalContext.current
     var bubble by remember { mutableStateOf<String?>(null) }
     var tapCount by remember { mutableIntStateOf(0) }
+    var soundOn by remember { mutableStateOf(prefs(ctx).getBoolean("cat_sound", true)) }
     val bounce = remember { Animatable(1f) }
     val scope = rememberCoroutineScope()
+    var custom by remember { mutableStateOf(customCatSounds(ctx)) }
+    var choosing by remember { mutableStateOf(false) }
+    val sounds = remember(custom) { CatSounds(ctx, custom) }
+    DisposableEffect(sounds) { onDispose { sounds.release() } }
 
     LaunchedEffect(tapCount) {
         if (tapCount > 0) {
             delay(2200)
             bubble = null
+        }
+    }
+
+    fun react(purring: Boolean) {
+        bubble = if (purring) "Purrr… rừ rừ 😽" else MEOWS.random()
+        tapCount++
+        if (soundOn) if (purring) sounds.purr() else sounds.meow()
+        scope.launch {
+            bounce.snapTo(if (purring) 0.96f else 0.9f)
+            bounce.animateTo(1f, spring(dampingRatio = Spring.DampingRatioHighBouncy))
         }
     }
 
@@ -227,16 +378,11 @@ private fun Cat(photoPath: String) {
             }
         }
         Box(
-            Modifier.size(220.dp).scale(bounce.value).clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-            ) {
-                bubble = MEOWS.random()
-                tapCount++
-                scope.launch {
-                    bounce.snapTo(0.9f)
-                    bounce.animateTo(1f, spring(dampingRatio = Spring.DampingRatioHighBouncy))
-                }
+            Modifier.size(220.dp).scale(bounce.value).pointerInput(soundOn) {
+                detectTapGestures(
+                    onTap = { react(purring = false) },
+                    onLongPress = { react(purring = true) },
+                )
             },
             contentAlignment = Alignment.Center,
         ) {
@@ -246,6 +392,35 @@ private fun Cat(photoPath: String) {
                 DrawnCat(Modifier.fillMaxSize())
             }
         }
+        Row {
+            TextButton(onClick = {
+                soundOn = !soundOn
+                prefs(ctx).edit().putBoolean("cat_sound", soundOn).apply()
+            }) {
+                Text(
+                    if (soundOn) "🔊 Chạm: meo · giữ: rừ rừ" else "🔇 Đã tắt tiếng",
+                    style = MaterialTheme.typography.labelMedium,
+                )
+            }
+            TextButton(onClick = { choosing = true }) {
+                Text(
+                    if (custom.isEmpty()) "🐾 Dùng tiếng mèo nhà mình" else "🐾 Tiếng mèo nhà mình (${custom.size})",
+                    style = MaterialTheme.typography.labelMedium,
+                )
+            }
+        }
+    }
+
+    if (choosing) {
+        CatSoundDialog(
+            current = custom,
+            onDismiss = { choosing = false },
+            onChange = {
+                saveCustomCatSounds(ctx, it)
+                custom = it
+                choosing = false
+            },
+        )
     }
 }
 

@@ -8,14 +8,16 @@ Mở menu **☰** ở góc trái để chuyển giữa các mục:
 
 | Mục | Làm được gì |
 |---|---|
-| 🏠 Trang chủ | Chú mèo tự vẽ: chớp mắt, vẫy đuôi, chạm vào thì kêu meo. Có thể đổi sang ảnh mèo nhà bạn. Bên dưới là tóm tắt: việc sắp tới, việc còn lại, chi hôm nay, ghi chú, bản ghi âm |
+| 🏠 Trang chủ | Chú mèo tự vẽ: chớp mắt, vẫy đuôi; **chạm là kêu meo, giữ lâu là rừ rừ**, có nút tắt tiếng. Nút **🐾 Dùng tiếng mèo nhà mình**: chọn bản ghi trong mục Ghi âm hoặc file âm thanh, mèo sẽ kêu bằng tiếng thật. Đổi được sang ảnh mèo nhà bạn. Bên dưới là tóm tắt trong ngày, GPA/CPA, ĐRL |
+| 🗓 Lịch | Lịch tháng có chấm màu cho ngày có nhắc nhở, sự kiện, sự kiện ĐRL, ghi chú, chi tiêu. Chạm một ngày để xem mọi thứ trong ngày (cả báo thức), chạm dòng để mở; nút + thêm sự kiện vào ngày đang chọn |
 | 🔔 Nhắc nhở | Nhắc 1 lần theo giờ, kèm ghi chú, ảnh, file, lời nhắc ghi âm |
 | 📅 Sự kiện | Ngày giờ, địa điểm, báo trước; đính kèm ảnh và file |
 | ⏰ Báo thức | Lặp theo thứ, chuông kêu liên tục, hiện toàn màn hình khi khoá máy, Tắt / Báo lại 5 phút |
 | ✅ Việc cần làm | Gõ để thêm, tích là xong (gạch ngang, chuyển xuống dưới), có thanh tiến độ |
 | 📒 Ghi chú ngày | Ghi lại điều khó hiểu trong ngày (chữ + ảnh + file), chuyển ngày ◀ ▶, lọc theo **phân loại** |
 | 💸 Chi tiêu | Ghi khoản chi theo ngày, tổng ngày/tháng; biểu đồ cột theo ngày trong tháng, theo 6 tháng, và tỉ lệ theo loại |
-| 🏅 Điểm rèn luyện | Theo khung chấm iCTSV của ĐH Bách khoa Hà Nội (5 phần, tổng 100). Đã điền sẵn kỳ 2026.1 (48 điểm). Tự cộng điểm có giới hạn trần từng nhóm, tự xếp loại, đặt mục tiêu và xem còn thiếu bao nhiêu, lọc ra các mục còn kiếm được điểm. Mỗi mục có minh chứng (chữ, ảnh, file). Biểu đồ điểm qua các kỳ |
+| 🎓 Kết quả học tập | Hai tab. **📋 Điểm chính thức**: QT, CK, điểm học phần, **điểm chữ**, hệ 4, GPA thực tế, CPA, tín chỉ tích lũy, biểu đồ GPA. **🎯 Mục tiêu**: QT mục tiêu, CK mục tiêu, điểm chữ mục tiêu (tự quy đổi từ QT/CK mục tiêu nếu không chọn), **GPA dự kiến của kỳ**, và điểm cuối kỳ cần đạt dựa trên điểm QT chính thức. Theo Quy chế đào tạo ĐHBK Hà Nội 2023 |
+| 🏅 Điểm rèn luyện | Hai tab. **📋 Bảng điểm**: khung iCTSV cố định (5 phần, tổng 100), luôn hiện đủ, mục đạt có ✅, sửa điểm và minh chứng, xoá minh chứng, xếp loại, mục tiêu, biểu đồ. **📅 Sự kiện ĐRL**: hoạt động sắp tham gia (tên, tiêu chí, số điểm, địa điểm, giờ, thứ), **nhắc trước giờ**; tích "đã tham gia" là tự cộng điểm và ghi minh chứng vào tiêu chí. Có **thời gian kết thúc** (hạn nộp minh chứng): app **nhắc trước khi hết hạn** để bổ sung minh chứng, sự kiện sắp hết hạn hiện đỏ ở đầu danh sách; tích "đã nộp minh chứng" để tắt nhắc |
 | 🎙 Ghi âm | Máy ghi âm riêng: vẫn ghi khi tắt màn hình, tạm dừng/tiếp tục; nghe lại có tua và đổi tốc độ 1x/1.5x/2x; đổi tên, chia sẻ, **lưu theo phân loại** |
 | 🧮 Máy tính | + − × ÷ % ±, tính đúng thứ tự ưu tiên |
 | 🗑 Thùng rác | Mọi thứ bị xoá đều vào đây (bấm "Hoàn tác" ngay sau khi xoá cũng được). Có thể khôi phục hoặc xoá vĩnh viễn; tự dọn sau 30 ngày |
@@ -72,6 +74,7 @@ app/src/main/java/vn/nhacnho/
 ├── AlarmScheduler.kt  # hẹn giờ bằng AlarmManager + ItemManager (lưu & hẹn)
 ├── Media.kt           # ghi âm (MediaRecorder), nhập/thu nhỏ/xoay ảnh, xoá file
 ├── RecorderService.kt # ghi âm chạy nền (foreground service)
+├── Drl.kt / Study.kt # khung ĐRL + sự kiện ĐRL; công thức điểm học tập
 ├── Notifications.kt   # kênh thông báo, thông báo nhắc / báo thức
 ├── Receivers.kt       # AlarmReceiver (tới giờ), ActionReceiver (Tắt/Báo lại), BootReceiver
 ├── AlarmActivity.kt   # màn hình báo thức toàn màn hình
@@ -81,6 +84,9 @@ app/src/main/java/vn/nhacnho/
     ├── HomeScreen.kt  # trang chủ + mèo vẽ bằng Canvas
     ├── TasksScreen.kt / NotesScreen.kt / ExpensesScreen.kt / RecorderScreen.kt / TrashScreen.kt
     ├── DrlScreen.kt   # màn hình điểm rèn luyện
+    ├── StudyScreen.kt # kết quả học tập (công thức ở Study.kt)
+    ├── DrlScreen.kt   # điểm rèn luyện (khung tiêu chí ở Drl.kt)
+    ├── CalendarScreen.kt # lịch tháng + danh sách theo ngày
     ├── Common.kt      # chọn ngày, phân loại, khối đính kèm ảnh + file
     ├── EditDialog.kt  # hộp thoại thêm/sửa (+ ghi âm, chọn ảnh)
     ├── DetailDialog.kt # xem lại: ảnh, nghe ghi âm, ghi chú
@@ -90,6 +96,8 @@ app/src/main/java/vn/nhacnho/
 ```
 
 Luồng chạy: Lưu → `ItemManager.save` → `AlarmScheduler.schedule` gọi `AlarmManager` → tới giờ, `AlarmReceiver` hiện thông báo (báo thức lặp lại thì hẹn tiếp lần sau). Khi khởi động lại máy hoặc đổi giờ, `BootReceiver` hẹn lại toàn bộ.
+
+Tiếng mèo trong `res/raw/` do app tự tổng hợp (không lấy từ nguồn khác). Muốn tạo lại hoặc chỉnh thì dùng `tools/catsound.py`.
 
 ## Muốn sửa nhanh
 

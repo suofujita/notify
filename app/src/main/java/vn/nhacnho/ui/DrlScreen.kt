@@ -50,6 +50,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import vn.nhacnho.DRL_TEMPLATE
+import vn.nhacnho.DrlItem
+import vn.nhacnho.DrlEvent
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import vn.nhacnho.DrlNode
 import vn.nhacnho.DrlProof
 import vn.nhacnho.DrlTerm
@@ -70,18 +76,35 @@ private fun rankColor(total: Int): Color = when {
 /** Sắp xếp "2025.2" < "2026.1" < "2026.2". */
 private fun termKey(name: String) = name.trim().padStart(10, '0')
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DrlScreen(onDelete: (DrlTerm) -> Unit) {
+fun DrlScreen(onDelete: (DrlTerm) -> Unit, onDeleteEvent: (DrlEvent) -> Unit) {
+    var sub by rememberSaveable { mutableIntStateOf(0) }
+    Column(Modifier.fillMaxSize()) {
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+            listOf("📋 Bảng điểm", "📅 Sự kiện ĐRL").forEachIndexed { i, label ->
+                SegmentedButton(
+                    selected = sub == i,
+                    onClick = { sub = i },
+                    shape = SegmentedButtonDefaults.itemShape(i, 2),
+                ) { Text(label) }
+            }
+        }
+        if (sub == 0) DrlBoard(onDelete) else DrlEventsTab(onDeleteEvent)
+    }
+}
+
+@Composable
+private fun DrlBoard(onDelete: (DrlTerm) -> Unit) {
     val ctx = LocalContext.current
     val repo = remember { Repo.get(ctx) }
     val all by repo.drlTerms.collectAsState()
+    val events by repo.drlEvents.collectAsState()
     val terms = all.filter { !it.inTrash }.sortedBy { termKey(it.name) }
     var selectedId by rememberSaveable { mutableIntStateOf(-1) }
     val term = terms.firstOrNull { it.id == selectedId } ?: terms.lastOrNull()
 
-    var onlyMissing by rememberSaveable { mutableStateOf(false) }
-    var expanded by remember { mutableStateOf(setOf<String>()) }
-    var editingLeaf by remember { mutableStateOf<DrlNode?>(null) }
+    var editingLeaf by remember { mutableStateOf<DrlItem?>(null) }
     var termDialog by remember { mutableStateOf<DrlTerm?>(null) } // thêm / sửa kỳ
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
@@ -108,6 +131,7 @@ fun DrlScreen(onDelete: (DrlTerm) -> Unit) {
 
         val total = term.total
         val rank = drlRank(total)
+        val achieved = term.criteria.count { term.itemScore(it) > 0 }
 
         // ---- Tổng quan ----
         Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
@@ -136,6 +160,7 @@ fun DrlScreen(onDelete: (DrlTerm) -> Unit) {
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                         )
                     }
+                    Text("✓ Đã đạt $achieved/${term.criteria.size} tiêu chí", style = MaterialTheme.typography.bodySmall)
                     val gap = term.target - total
                     Text(
                         if (gap > 0) "🎯 Mục tiêu ${term.target} (${drlRank(term.target)}) · còn thiếu $gap điểm"
@@ -152,35 +177,18 @@ fun DrlScreen(onDelete: (DrlTerm) -> Unit) {
                 }
             }
         }
+        Text(
+            "Chạm vào tiêu chí để sửa điểm hoặc minh chứng. Mục ✅ xanh là đã đạt.",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        )
 
-        // ---- Bộ lọc ----
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            FilterChip(
-                selected = onlyMissing,
-                onClick = { onlyMissing = !onlyMissing },
-                label = { Text("Chỉ mục còn kiếm được điểm") },
-            )
-            AssistChip(
-                onClick = {
-                    expanded = if (expanded.size == DRL_TEMPLATE.size) emptySet() else DRL_TEMPLATE.map { it.code }.toSet()
-                },
-                label = { Text(if (expanded.size == DRL_TEMPLATE.size) "Thu gọn" else "Mở hết") },
-            )
-        }
-
-        // ---- 5 phần ----
+        // ---- 5 phần: luôn hiện đủ mọi tiêu chí ----
         DRL_TEMPLATE.forEachIndexed { i, section ->
-            val sScore = section.score(term.scores)
-            val open = section.code in expanded
+            val sScore = term.sectionScore(section)
             Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
-                Column(
-                    Modifier.fillMaxWidth().clickable {
-                        expanded = if (open) expanded - section.code else expanded + section.code
-                    }.padding(14.dp),
-                ) {
+                Column(Modifier.fillMaxWidth().padding(14.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             "${ROMAN[i]}. ${section.title}",
@@ -189,49 +197,51 @@ fun DrlScreen(onDelete: (DrlTerm) -> Unit) {
                         )
                         Spacer(Modifier.width(8.dp))
                         Text("$sScore/${section.max}", fontWeight = FontWeight.Bold)
-                        Text(if (open) " ▲" else " ▼", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     LinearProgressIndicator(
                         progress = { sScore.toFloat() / section.max },
                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                     )
                 }
-                if (open) {
-                    section.children.forEach { group ->
-                        val gScore = group.score(term.scores)
-                        val full = gScore >= group.max
-                        if (!(onlyMissing && full)) {
-                        HorizontalDivider()
-                        Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 4.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    "${group.code} ${group.title}",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                Text(
-                                    "$gScore/${group.max}" + if (full) " ✓" else "",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = if (full) Color(0xFF2E7D32) else MaterialTheme.colorScheme.onSurface,
-                                )
-                            }
-                            if (!full && gScore > 0) {
-                                Text(
-                                    "Còn kiếm được tối đa ${group.max - gScore} điểm ở nhóm này",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                            }
+                section.children.forEach { group ->
+                    val gScore = term.groupScore(group)
+                    val full = gScore >= group.max
+                    HorizontalDivider()
+                    Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 4.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "${group.code} ${group.title}",
+                                style = MaterialTheme.typography.labelLarge,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                "$gScore/${group.max}" + if (full) " ✓" else "",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (full) Color(0xFF2E7D32) else MaterialTheme.colorScheme.onSurface,
+                            )
                         }
-                        group.children.forEach { leaf ->
-                            val v = term.scores[leaf.code] ?: 0
-                            if (!(onlyMissing && v > 0)) {
-                                LeafRow(leaf, v, term.proofs[leaf.code]) { editingLeaf = leaf }
-                            }
+                        if (full) {
+                            Text(
+                                "Nhóm đã đủ điểm tối đa",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFF2E7D32),
+                            )
+                        } else if (gScore > 0) {
+                            Text(
+                                "Còn kiếm được tối đa ${group.max - gScore} điểm ở nhóm này",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
                         }
-                        Spacer(Modifier.height(6.dp))
-                        } // if
                     }
+                    term.itemsIn(group.code).forEach { item ->
+                        val upcoming = events.filter {
+                            !it.inTrash && !it.attended && it.termId == term.id && it.criterion == item.code &&
+                                it.timeMillis > System.currentTimeMillis() - 86_400_000L
+                        }.minByOrNull { it.timeMillis }
+                        LeafRow(item, term.itemScore(item), term.proofs[item.code], upcoming) { editingLeaf = item }
+                    }
+                    Spacer(Modifier.height(6.dp))
                 }
             }
         }
@@ -255,7 +265,7 @@ fun DrlScreen(onDelete: (DrlTerm) -> Unit) {
         } // else
     }
 
-    // ---- Chấm điểm một mục ----
+    // ---- Chấm điểm / minh chứng một tiêu chí ----
     val t = term
     editingLeaf?.let { leaf ->
         if (t != null) {
@@ -265,7 +275,10 @@ fun DrlScreen(onDelete: (DrlTerm) -> Unit) {
                 proof = t.proofs[leaf.code] ?: DrlProof(),
                 onDismiss = { editingLeaf = null },
                 onSave = { newScore, newProof ->
-                    val scores = t.scores.toMutableMap().apply { if (newScore > 0) put(leaf.code, newScore) else remove(leaf.code) }
+                    val scores = t.scores.toMutableMap().apply {
+                        val v = newScore.coerceIn(0, leaf.max)
+                        if (v > 0) put(leaf.code, v) else remove(leaf.code)
+                    }
                     val proofs = t.proofs.toMutableMap().apply { if (newProof.isEmpty) remove(leaf.code) else put(leaf.code, newProof) }
                     repo.upsertDrl(t.copy(scores = scores, proofs = proofs))
                     editingLeaf = null
@@ -330,13 +343,23 @@ private fun suggestNextTerm(terms: List<DrlTerm>): String {
 }
 
 @Composable
-private fun LeafRow(leaf: DrlNode, value: Int, proof: DrlProof?, onClick: () -> Unit) {
+private fun LeafRow(leaf: DrlItem, value: Int, proof: DrlProof?, upcoming: DrlEvent?, onClick: () -> Unit) {
+    val done = value > 0
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        Text(
+            if (done) "✅" else "⬜",
+            modifier = Modifier.padding(end = 10.dp),
+        )
         Column(Modifier.weight(1f)) {
-            Text(leaf.title, style = MaterialTheme.typography.bodyMedium)
+            Text(
+                leaf.title,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = if (done) FontWeight.SemiBold else FontWeight.Normal,
+                color = if (done) Color(0xFF2E7D32) else MaterialTheme.colorScheme.onSurface,
+            )
             if (proof != null && !proof.isEmpty) {
                 Text(
                     buildString {
@@ -351,16 +374,25 @@ private fun LeafRow(leaf: DrlNode, value: Int, proof: DrlProof?, onClick: () -> 
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            upcoming?.let {
+                Text(
+                    "📅 Sắp tới: ${it.title} · ${weekdayVi(it.timeMillis)} ${fmtTime(it.timeMillis)} · +${it.points}đ",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
         Spacer(Modifier.width(8.dp))
         Surface(
             shape = RoundedCornerShape(10.dp),
-            color = if (value > 0) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+            color = if (done) Color(0xFF2E7D32).copy(alpha = 0.15f) else MaterialTheme.colorScheme.surfaceVariant,
         ) {
             Text(
                 "$value/${leaf.max}",
-                fontWeight = if (value > 0) FontWeight.Bold else FontWeight.Normal,
-                color = if (value > 0) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                fontWeight = if (done) FontWeight.Bold else FontWeight.Normal,
+                color = if (done) Color(0xFF2E7D32) else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
             )
         }
@@ -369,7 +401,7 @@ private fun LeafRow(leaf: DrlNode, value: Int, proof: DrlProof?, onClick: () -> 
 
 @Composable
 private fun LeafDialog(
-    leaf: DrlNode,
+    leaf: DrlItem,
     score: Int,
     proof: DrlProof,
     onDismiss: () -> Unit,
@@ -381,7 +413,9 @@ private fun LeafDialog(
     var docs by remember { mutableStateOf(proof.docs) }
     var newFiles by remember { mutableStateOf(setOf<String>()) }
     var error by remember { mutableStateOf<String?>(null) }
+    var confirmClear by remember { mutableStateOf(false) }
     val oldPaths = proof.images + proof.docs.map { it.path }
+    val hasProof = text.isNotBlank() || images.isNotEmpty() || docs.isNotEmpty()
 
     val cancel = {
         Media.delete(newFiles)
@@ -390,28 +424,43 @@ private fun LeafDialog(
 
     AlertDialog(
         onDismissRequest = cancel,
-        title = { Text("Mục ${leaf.code}", style = MaterialTheme.typography.titleMedium) },
+        title = { Text("Mục ${leaf.code} · tối đa ${leaf.max} điểm", style = MaterialTheme.typography.titleMedium) },
         text = {
             Column(
                 Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(leaf.title)
-                Text("Tối đa ${leaf.max} điểm", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                Text("Điểm đạt được", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { if (value > 0) value-- }) { Text("−") }
                     Text("$value", fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(48.dp))
                     OutlinedButton(onClick = { if (value < leaf.max) value++ }) { Text("+") }
                     FilledTonalButton(onClick = { value = leaf.max }) { Text("Tối đa") }
                 }
+                TextButton(onClick = { value = 0 }) { Text("Đặt về 0 (chưa đạt)") }
+                HorizontalDivider()
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Minh chứng hoạt động", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+                    if (hasProof) {
+                        TextButton(
+                            onClick = { confirmClear = true },
+                            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                        ) { Text("🗑 Xoá minh chứng") }
+                    }
+                }
                 OutlinedTextField(
                     value = text,
                     onValueChange = { text = it },
-                    label = { Text("Minh chứng hoạt động") },
+                    label = { Text("Tên hoạt động / ghi chú") },
                     minLines = 2,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Text("Ảnh / file minh chứng", style = MaterialTheme.typography.labelLarge)
+                Text(
+                    "Ảnh / file minh chứng (bấm ✕ trên từng ảnh, file để bỏ riêng)",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 AttachmentsEditor(
                     images = images,
                     onImagesChange = { images = it },
@@ -433,4 +482,22 @@ private fun LeafDialog(
         },
         dismissButton = { TextButton(onClick = cancel) { Text("Huỷ") } },
     )
+
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            title = { Text("Xoá minh chứng?") },
+            text = { Text("Xoá mô tả, ảnh và file minh chứng của mục này. Điểm vẫn giữ nguyên.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    // Chỉ xoá trên màn hình; bấm "Lưu" mới xoá hẳn file, bấm "Huỷ" thì giữ lại như cũ
+                    text = ""
+                    images = emptyList()
+                    docs = emptyList()
+                    confirmClear = false
+                }) { Text("Xoá") }
+            },
+            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Huỷ") } },
+        )
+    }
 }
