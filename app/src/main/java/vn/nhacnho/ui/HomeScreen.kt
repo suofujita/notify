@@ -97,6 +97,8 @@ fun HomeScreen(onOpen: (Section) -> Unit) {
     val recs by repo.recordings.collectAsState()
     val drl by repo.drlTerms.collectAsState()
     val courses by repo.courses.collectAsState()
+    val tkb by repo.timetable.collectAsState()
+    val att by repo.attendance.collectAsState()
 
     var catPhoto by remember { mutableStateOf(prefs(ctx).getString("cat_photo", "").orEmpty()) }
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -152,6 +154,26 @@ fun HomeScreen(onOpen: (Section) -> Unit) {
                     catPhoto = ""
                     prefs(ctx).edit().remove("cat_photo").apply()
                 }) { Text("↺ Mèo vẽ") }
+            }
+        }
+
+        // ---- Hôm nay học gì ----
+        val classes = tkb.parsed.sessionsOn(today, tkb.week1)
+        if (!tkb.parsed.isEmpty) {
+            SummaryCard("📚 Hôm nay học · Tuần ${vn.nhacnho.weekOf(today, tkb.week1)}", onClick = { onOpen(Section.CLASSES) }) {
+                if (classes.isEmpty()) {
+                    Text("Hôm nay không có buổi học nào", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                classes.forEach { s ->
+                    val mark = attendText(att[s.key])
+                    Text(
+                        "${s.timeText} · ${s.course.title}" + (if (s.room.isNotEmpty()) " · ${s.room}" else "") +
+                            (if (mark.isNotEmpty()) "  $mark" else ""),
+                    )
+                }
+                if (classes.isNotEmpty() && classes.any { (att[it.key]?.status ?: 0) == 0 }) {
+                    Text("Chạm để điểm danh", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                }
             }
         }
 

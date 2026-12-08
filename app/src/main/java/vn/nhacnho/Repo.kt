@@ -38,6 +38,41 @@ class Repo private constructor(context: Context) {
     private val _drlEvents = MutableStateFlow(loadList("drl_events") { DrlEvent.fromJson(it) })
     val drlEvents: StateFlow<List<DrlEvent>> = _drlEvents
 
+    // ---- Thời khoá biểu + điểm danh ----
+    /** Lần đầu: nạp sẵn thời khoá biểu kỳ 20261. */
+    private val _timetable = MutableStateFlow(
+        if (prefs.contains("tkb_raw")) {
+            TimetableState(
+                prefs.getString("tkb_term", "").orEmpty(),
+                prefs.getString("tkb_week1", "").orEmpty(),
+                prefs.getString("tkb_raw", "").orEmpty(),
+            )
+        } else {
+            TimetableState(SEED_TERM, SEED_WEEK1, SEED_TIMETABLE.trim()).also { saveTimetablePrefs(it) }
+        },
+    )
+    val timetable: StateFlow<TimetableState> = _timetable
+
+    fun saveTimetable(t: TimetableState) {
+        _timetable.value = t
+        saveTimetablePrefs(t)
+    }
+
+    private fun saveTimetablePrefs(t: TimetableState) {
+        prefs.edit().putString("tkb_term", t.term).putString("tkb_week1", t.week1).putString("tkb_raw", t.raw).apply()
+    }
+
+    private val _attendance = MutableStateFlow(loadList("attendance") { Attend.fromJson(it) }.associateBy { it.key })
+    val attendance: StateFlow<Map<String, Attend>> = _attendance
+
+    @Synchronized
+    fun saveAttend(a: Attend) {
+        val m = _attendance.value.toMutableMap()
+        if (a.isEmpty) m.remove(a.key) else m[a.key] = a
+        _attendance.value = m
+        saveList("attendance", m.values.map { it.toJson() })
+    }
+
     @Synchronized
     fun newId(): Int {
         val next = prefs.getInt("next_id", 1)

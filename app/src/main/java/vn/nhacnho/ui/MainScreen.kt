@@ -105,6 +105,7 @@ fun relative(target: Long, now: Long): String {
 enum class Section(val icon: String, val label: String) {
     HOME("🏠", "Trang chủ"),
     CALENDAR("🗓", "Lịch"),
+    CLASSES("📚", "Lịch học"),
     REMINDER("🔔", "Nhắc nhở"),
     EVENT("📅", "Sự kiện"),
     ALARM("⏰", "Báo thức"),
@@ -265,6 +266,7 @@ fun MainScreen(resumeTick: Int, openId: Int, onOpenHandled: () -> Unit) {
                 when (section) {
                     Section.HOME -> HomeScreen(onOpen = { section = it })
                     Section.CALC -> CalculatorScreen()
+                    Section.CLASSES -> ClassesScreen()
                     Section.CALENDAR -> CalendarScreen(
                         day = calDay,
                         onDayChange = { calDay = it },
