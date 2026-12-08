@@ -5,6 +5,7 @@ Mở menu **☰** ở góc trái để chuyển giữa các mục:
 | Mục | Làm được gì |
 |---|---|
 | 🏠 Trang chủ | Chú mèo tự vẽ: chớp mắt, vẫy đuôi; **chạm là kêu meo, giữ lâu là rừ rừ**, có nút tắt tiếng. Nút **🐾 Dùng tiếng mèo nhà mình**: chọn bản ghi trong mục Ghi âm hoặc file âm thanh, mèo sẽ kêu bằng tiếng thật. Đổi được sang ảnh mèo nhà bạn. Bên dưới là tóm tắt trong ngày, GPA/CPA, ĐRL |
+| 🗓 Lịch | Lịch tháng có chấm màu cho ngày có nhắc nhở, sự kiện, sự kiện ĐRL, ghi chú, chi tiêu. Chạm một ngày để xem mọi thứ trong ngày (cả báo thức), chạm dòng để mở; nút + thêm sự kiện vào ngày đang chọn |
 | 🔔 Nhắc nhở | Nhắc 1 lần theo giờ, kèm ghi chú, ảnh, file, lời nhắc ghi âm |
 | 📅 Sự kiện | Ngày giờ, địa điểm, báo trước; đính kèm ảnh và file |
 | ⏰ Báo thức | Lặp theo thứ, chuông kêu liên tục, hiện toàn màn hình khi khoá máy, Tắt / Báo lại 5 phút |
@@ -61,6 +62,7 @@ app/src/main/java/vn/nhacnho/
     ├── TasksScreen.kt / NotesScreen.kt / ExpensesScreen.kt / RecorderScreen.kt / TrashScreen.kt
     ├── StudyScreen.kt # kết quả học tập (công thức ở Study.kt)
     ├── DrlScreen.kt   # điểm rèn luyện (khung tiêu chí ở Drl.kt)
+    ├── CalendarScreen.kt # lịch tháng + danh sách theo ngày
     ├── Common.kt      # chọn ngày, phân loại, khối đính kèm ảnh + file
     ├── EditDialog.kt  # hộp thoại thêm/sửa (+ ghi âm, chọn ảnh)
     ├── DetailDialog.kt# xem lại: ảnh, nghe ghi âm, ghi chú
