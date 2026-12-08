@@ -46,11 +46,18 @@ data class Course(
     val targetProcess: Double? = null, // điểm QT mục tiêu
     val targetFinal: Double? = null,   // điểm CK mục tiêu
     val inGpa: Boolean = true, // GDTC, GDQP… không tính GPA
+    val hasLab: Boolean = false,   // môn có thí nghiệm
+    val labDone: Int = 0,          // bitmask 3 buổi thí nghiệm đã làm (bit 0 = buổi 1)
+    val labPassed: Boolean = false, // đã qua thí nghiệm
     val createdAt: Long = System.currentTimeMillis(),
     val deletedAt: Long = 0L,
 ) {
     val inTrash: Boolean get() = deletedAt > 0
     private val onlyFinal: Boolean get() = weight >= 1.0
+
+    fun labSession(i: Int): Boolean = (labDone and (1 shl i)) != 0
+    fun withLabSession(i: Int, done: Boolean): Course =
+        copy(labDone = if (done) labDone or (1 shl i) else labDone and (1 shl i).inv())
 
     /** Có điểm liệt (thành phần < 3). */
     val failedComponent: Boolean
@@ -102,6 +109,7 @@ data class Course(
     fun toJson(): JSONObject = JSONObject()
         .put("id", id).put("term", term).put("name", name).put("credits", credits)
         .put("weight", weight).put("target", target).put("inGpa", inGpa)
+        .put("hasLab", hasLab).put("labDone", labDone).put("labPassed", labPassed)
         .put("createdAt", createdAt).put("deletedAt", deletedAt)
         .apply {
             process?.let { put("process", it) }
@@ -123,11 +131,16 @@ data class Course(
             targetProcess = if (o.has("tProcess")) o.getDouble("tProcess") else null,
             targetFinal = if (o.has("tFinal")) o.getDouble("tFinal") else null,
             inGpa = o.optBoolean("inGpa", true),
+            hasLab = o.optBoolean("hasLab", false),
+            labDone = o.optInt("labDone", 0),
+            labPassed = o.optBoolean("labPassed", false),
             createdAt = o.optLong("createdAt"),
             deletedAt = o.optLong("deletedAt", 0L),
         )
     }
 }
+
+const val LAB_SESSIONS = 3
 
 /** Trung bình theo tín chỉ của điểm hệ 4, làm tròn 2 chữ số; null nếu chưa có môn nào có điểm. */
 fun weightedGpa(pairs: List<Pair<Int, Double>>): Double? {
