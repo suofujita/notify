@@ -183,7 +183,7 @@ private fun OfficialSummary(active: List<Course>, terms: List<String>, term: Str
                     gpa?.let { Text("  ${academicRank(it)}", style = MaterialTheme.typography.labelLarge) }
                 }
                 Text(
-                    "${inTerm.sumOf { it.credits }} tín chỉ · ${inTerm.count { it.grade != null }}/${inTerm.size} môn đã có điểm",
+                    "Đăng ký ${inTerm.sumOf { it.credits }} tín chỉ (${inTerm.size} môn) · ${inTerm.count { it.grade != null }}/${inTerm.size} môn đã có điểm",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -195,7 +195,7 @@ private fun OfficialSummary(active: List<Course>, terms: List<String>, term: Str
                 cpaValue?.let { Text("  ${academicRank(it)}", style = MaterialTheme.typography.labelLarge) }
             }
             Text(
-                "Tích lũy ${accumulatedCredits(active)} tín chỉ (môn học lại tính lần cao nhất)",
+                "Tổng đã đăng ký ${active.sumOf { it.credits }} tín chỉ · tích lũy ${accumulatedCredits(active)} tín chỉ (môn học lại tính lần cao nhất)",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
