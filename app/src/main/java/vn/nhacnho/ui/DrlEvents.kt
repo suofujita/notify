@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -74,9 +76,13 @@ fun DrlEventsTab(onDelete: (DrlEvent) -> Unit) {
 
     val now = System.currentTimeMillis()
     val events = allEvents.filter { !it.inTrash && it.termId == term?.id }
-    val upcoming = events.filter { !it.attended && it.timeMillis >= now - 3 * 3600_000L }.sortedBy { it.timeMillis }
-    val attended = events.filter { it.attended }.sortedByDescending { it.timeMillis }
-    val missed = events.filter { !it.attended && it.timeMillis < now - 3 * 3600_000L }.sortedByDescending { it.timeMillis }
+    // Sắp hết hạn nộp minh chứng (trong 3 ngày) – đưa lên đầu, không lặp lại ở nhóm khác
+    val urgent = events.filter { it.needsProof(now) && it.endMillis - now <= 3 * 24 * 3600_000L }.sortedBy { it.endMillis }
+    val rest = events.filter { e -> urgent.none { it.id == e.id } }
+    fun stillOpen(e: DrlEvent) = if (e.hasEnd) e.endMillis >= now else e.timeMillis >= now - 3 * 3600_000L
+    val upcoming = rest.filter { !it.attended && stillOpen(it) }.sortedBy { it.timeMillis }
+    val attended = rest.filter { it.attended }.sortedByDescending { it.timeMillis }
+    val missed = rest.filter { !it.attended && !stillOpen(it) }.sortedByDescending { it.timeMillis }
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
@@ -93,12 +99,23 @@ fun DrlEventsTab(onDelete: (DrlEvent) -> Unit) {
                     Text("Hãy tạo học kỳ ở tab Bảng điểm trước.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             } else {
-                val expected = upcoming.sumOf { it.points }
+                val open = (urgent + upcoming).filter { !it.attended }
+                val expected = open.sumOf { it.points }
                 Text(
-                    "Kỳ ${term.name}: ${term.total}/100 · sắp tới có thể +$expected điểm từ ${upcoming.size} sự kiện",
+                    "Kỳ ${term.name}: ${term.total}/100 · sắp tới có thể +$expected điểm từ ${open.size} sự kiện",
                     style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
                 )
+                if (urgent.isNotEmpty()) {
+                    Text(
+                        "⚠️ ${urgent.size} sự kiện sắp kết thúc, cần bổ sung minh chứng trước khi hết hạn",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = urgentColor,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
                 if (events.isEmpty()) {
                     Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
                         Text(
@@ -111,6 +128,8 @@ fun DrlEventsTab(onDelete: (DrlEvent) -> Unit) {
                         contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 96.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
+                        if (urgent.isNotEmpty()) item { GroupTitle("⏳ Sắp hết hạn nộp minh chứng – nộp ngay!", urgentColor) }
+                        items(urgent, key = { it.id }) { e -> EventCard(e, term, now, onClick = { editing = e }) }
                         if (upcoming.isNotEmpty()) item { GroupTitle("📅 Sắp tới") }
                         items(upcoming, key = { it.id }) { e -> EventCard(e, term, now, onClick = { editing = e }) }
                         if (missed.isNotEmpty()) item { GroupTitle("⌛ Đã qua – chưa tích tham gia") }
@@ -128,7 +147,7 @@ fun DrlEventsTab(onDelete: (DrlEvent) -> Unit) {
                         add(Calendar.DAY_OF_YEAR, 1)
                         set(Calendar.HOUR_OF_DAY, 8); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
                     }
-                    editing = DrlEvent(0, term.id, "", "", 0, c.timeInMillis)
+                    editing = DrlEvent(0, term.id, "", "", 0, c.timeInMillis, endMillis = endOfDay(c.timeInMillis))
                 },
                 icon = { Icon(Icons.Default.Add, contentDescription = null) },
                 text = { Text("Sự kiện") },
@@ -154,9 +173,17 @@ fun DrlEventsTab(onDelete: (DrlEvent) -> Unit) {
     }
 }
 
+private val urgentColor = Color(0xFFD32F2F)
+
+/** 23:59 cùng ngày với [ms] – mặc định cho thời gian kết thúc. */
+private fun endOfDay(ms: Long): Long = Calendar.getInstance().apply {
+    timeInMillis = ms
+    set(Calendar.HOUR_OF_DAY, 23); set(Calendar.MINUTE, 59); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+}.timeInMillis
+
 @Composable
-private fun GroupTitle(text: String) {
-    Text(text, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
+private fun GroupTitle(text: String, color: Color = Color.Unspecified) {
+    Text(text, style = MaterialTheme.typography.titleSmall, color = color, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
 }
 
 @Composable
@@ -186,6 +213,23 @@ private fun EventCard(e: DrlEvent, term: DrlTerm, now: Long, onClick: () -> Unit
                 if (!e.attended && e.timeMillis > now) {
                     Text(relative(e.timeMillis, now), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                 }
+                if (e.hasEnd) {
+                    Text("⏳ Kết thúc: ${weekdayVi(e.endMillis)}, ${fmtTime(e.endMillis)} · ${fmtDate(e.endMillis).substringAfter(", ")}")
+                    val (status, color) = when {
+                        e.proofSubmitted -> "📎 Đã nộp minh chứng" to Color(0xFF2E7D32)
+                        e.endMillis <= now -> "Đã hết hạn nộp minh chứng" to MaterialTheme.colorScheme.onSurfaceVariant
+                        e.endMillis - now <= 24 * 3600_000L -> "Nộp minh chứng gấp · ${relative(e.endMillis, now)}" to urgentColor
+                        else -> "Nộp minh chứng trước giờ kết thúc · ${relative(e.endMillis, now)}" to MaterialTheme.colorScheme.primary
+                    }
+                    Text(status, style = MaterialTheme.typography.labelSmall, color = color, fontWeight = FontWeight.Bold)
+                    if (e.proofSubmitted || e.endMillis > now) {
+                        FilterChip(
+                            selected = e.proofSubmitted,
+                            onClick = { ItemManager.setProofSubmitted(ctx, e, !e.proofSubmitted) },
+                            label = { Text("Đã nộp minh chứng") },
+                        )
+                    }
+                }
             }
             Text(
                 "+${e.points}đ",
@@ -205,7 +249,6 @@ private fun DrlEventDialog(
     onSave: (DrlEvent) -> Unit,
     onDelete: (DrlEvent) -> Unit,
 ) {
-    val ctx = LocalContext.current
     var title by remember { mutableStateOf(initial.title) }
     var criterion by remember { mutableStateOf(initial.criterion) }
     var points by remember { mutableStateOf(if (initial.points > 0) initial.points.toString() else "") }
@@ -213,6 +256,9 @@ private fun DrlEventDialog(
     var location by remember { mutableStateOf(initial.location) }
     var note by remember { mutableStateOf(initial.note) }
     var before by remember { mutableIntStateOf(initial.remindBeforeMin) }
+    var end by remember { mutableLongStateOf(initial.endMillis) }
+    var proofBefore by remember { mutableIntStateOf(initial.proofRemindBeforeMin) }
+    var proofDone by remember { mutableStateOf(initial.proofSubmitted) }
     var picking by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val isNew = initial.id == 0
@@ -244,27 +290,35 @@ private fun DrlEventDialog(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = {
-                        val c = Calendar.getInstance().apply { timeInMillis = time }
-                        DatePickerDialog(ctx, { _, y, m, d -> c.set(y, m, d); time = c.timeInMillis },
-                            c.get(Calendar.YEAR), c.get(Calendar.MONTH), c.get(Calendar.DAY_OF_MONTH)).show()
-                    }, modifier = Modifier.weight(1f)) {
-                        Text("${weekdayVi(time)}, ${fmtDate(time).substringAfter(", ")}")
+                Text("Bắt đầu", style = MaterialTheme.typography.labelLarge)
+                DateTimeRow(time) { time = it; error = null }
+                Text("Kết thúc (hạn nộp minh chứng)", style = MaterialTheme.typography.labelLarge)
+                if (end == 0L) {
+                    OutlinedButton(onClick = { end = endOfDay(time).coerceAtLeast(time + 3600_000L) }, modifier = Modifier.fillMaxWidth()) {
+                        Text("＋ Thêm thời gian kết thúc")
                     }
-                    OutlinedButton(onClick = {
-                        val c = Calendar.getInstance().apply { timeInMillis = time }
-                        TimePickerDialog(ctx, { _, h, mi ->
-                            c.set(Calendar.HOUR_OF_DAY, h); c.set(Calendar.MINUTE, mi); c.set(Calendar.SECOND, 0)
-                            time = c.timeInMillis
-                        }, c.get(Calendar.HOUR_OF_DAY), c.get(Calendar.MINUTE), true).show()
-                    }) { Text(fmtTime(time)) }
+                } else {
+                    DateTimeRow(end, onClear = { end = 0L }) { end = it; error = null }
+                    Text(
+                        "Quá giờ kết thúc sẽ không gửi được minh chứng. App sẽ nhắc bạn bổ sung minh chứng trước:",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(60, 180, 720, 1440, 2880, 4320).forEach { m ->
+                            FilterChip(selected = proofBefore == m, onClick = { proofBefore = m }, label = { Text(beforeLabel(m)) })
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { proofDone = !proofDone }) {
+                        Checkbox(checked = proofDone, onCheckedChange = { proofDone = it })
+                        Text("Đã nộp minh chứng (tắt nhắc)")
+                    }
                 }
                 OutlinedTextField(
                     value = location, onValueChange = { location = it },
                     label = { Text("Địa điểm (vd: Hội trường C2)") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                 )
-                Text("Nhắc trước", style = MaterialTheme.typography.labelLarge)
+                Text("Nhắc trước giờ bắt đầu", style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(15, 30, 60, 120, 1440).forEach { m ->
                         FilterChip(selected = before == m, onClick = { before = m }, label = { Text(beforeLabel(m)) })
@@ -285,6 +339,7 @@ private fun DrlEventDialog(
                     crit == null -> "Chọn tiêu chí"
                     pts <= 0 -> "Nhập số điểm"
                     pts > crit.max -> "Tiêu chí này tối đa ${crit.max} điểm"
+                    end != 0L && end <= time -> "Thời gian kết thúc phải sau thời gian bắt đầu"
                     else -> null
                 }
                 if (error == null) {
@@ -292,6 +347,7 @@ private fun DrlEventDialog(
                         initial.copy(
                             title = title.trim(), criterion = criterion, points = pts, timeMillis = time,
                             location = location.trim(), note = note.trim(), remindBeforeMin = before,
+                            endMillis = end, proofRemindBeforeMin = proofBefore, proofSubmitted = proofDone,
                         ),
                     )
                 }
@@ -349,5 +405,28 @@ private fun DrlEventDialog(
             },
             confirmButton = { TextButton(onClick = { picking = false }) { Text("Đóng") } },
         )
+    }
+}
+
+/** Nút chọn ngày + giờ; [onClear] (nếu có) thêm nút ✕ để bỏ. */
+@Composable
+private fun DateTimeRow(ms: Long, onClear: (() -> Unit)? = null, onChange: (Long) -> Unit) {
+    val ctx = LocalContext.current
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        OutlinedButton(onClick = {
+            val c = Calendar.getInstance().apply { timeInMillis = ms }
+            DatePickerDialog(ctx, { _, y, m, d -> c.set(y, m, d); onChange(c.timeInMillis) },
+                c.get(Calendar.YEAR), c.get(Calendar.MONTH), c.get(Calendar.DAY_OF_MONTH)).show()
+        }, modifier = Modifier.weight(1f)) {
+            Text("${weekdayVi(ms)}, ${fmtDate(ms).substringAfter(", ")}")
+        }
+        OutlinedButton(onClick = {
+            val c = Calendar.getInstance().apply { timeInMillis = ms }
+            TimePickerDialog(ctx, { _, h, mi ->
+                c.set(Calendar.HOUR_OF_DAY, h); c.set(Calendar.MINUTE, mi); c.set(Calendar.SECOND, 0); c.set(Calendar.MILLISECOND, 0)
+                onChange(c.timeInMillis)
+            }, c.get(Calendar.HOUR_OF_DAY), c.get(Calendar.MINUTE), true).show()
+        }) { Text(fmtTime(ms)) }
+        if (onClear != null) TextButton(onClick = onClear) { Text("✕") }
     }
 }

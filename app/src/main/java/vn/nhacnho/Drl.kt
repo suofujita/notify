@@ -243,6 +243,8 @@ data class DrlTerm(
 /**
  * Sự kiện / hoạt động sắp tham gia để lấy điểm rèn luyện.
  * Có nhắc nhở (tạo kèm một mục Sự kiện, [itemId]); tích "đã tham gia" → cộng [points] vào tiêu chí [criterion].
+ * [endMillis] (> 0) là thời gian kết thúc: quá giờ này không gửi được minh chứng nữa, nên app nhắc trước
+ * [proofRemindBeforeMin] phút (mục nhắc riêng [deadlineItemId]) cho tới khi tích "đã nộp minh chứng".
  */
 data class DrlEvent(
     val id: Int,
@@ -256,15 +258,25 @@ data class DrlEvent(
     val remindBeforeMin: Int = 60,
     val attended: Boolean = false,
     val itemId: Int = 0, // mục Sự kiện dùng để nhắc
+    val endMillis: Long = 0L, // 0 = chưa đặt thời gian kết thúc
+    val proofRemindBeforeMin: Int = 1440,
+    val proofSubmitted: Boolean = false,
+    val deadlineItemId: Int = 0, // mục nhắc hạn nộp minh chứng
     val createdAt: Long = System.currentTimeMillis(),
     val deletedAt: Long = 0L,
 ) {
     val inTrash: Boolean get() = deletedAt > 0
+    val hasEnd: Boolean get() = endMillis > 0
+
+    /** Còn phải nhắc nộp minh chứng: có giờ kết thúc, chưa nộp, chưa quá hạn. */
+    fun needsProof(now: Long): Boolean = hasEnd && !proofSubmitted && endMillis > now
 
     fun toJson(): JSONObject = JSONObject()
         .put("id", id).put("termId", termId).put("title", title).put("criterion", criterion)
         .put("points", points).put("time", timeMillis).put("location", location).put("note", note)
         .put("before", remindBeforeMin).put("attended", attended).put("itemId", itemId)
+        .put("end", endMillis).put("proofBefore", proofRemindBeforeMin)
+        .put("proofDone", proofSubmitted).put("deadlineItemId", deadlineItemId)
         .put("createdAt", createdAt).put("deletedAt", deletedAt)
 
     companion object {
@@ -280,10 +292,17 @@ data class DrlEvent(
             remindBeforeMin = o.optInt("before", 60),
             attended = o.optBoolean("attended"),
             itemId = o.optInt("itemId"),
+            endMillis = o.optLong("end", 0L),
+            proofRemindBeforeMin = o.optInt("proofBefore", 1440),
+            proofSubmitted = o.optBoolean("proofDone"),
+            deadlineItemId = o.optInt("deadlineItemId"),
             createdAt = o.optLong("createdAt"),
             deletedAt = o.optLong("deletedAt", 0L),
         )
     }
 }
+
+/** Tiền tố tiêu đề của mục nhắc hạn nộp minh chứng. */
+const val DRL_DEADLINE_PREFIX = "⏳ Nộp minh chứng: "
 
 fun drlItemByCode(code: String): DrlItem? = DRL_DEFAULT_ITEMS.firstOrNull { it.code == code }

@@ -76,7 +76,11 @@ object Notifications {
         if (!canNotify(ctx)) return
         val title: String
         val text: String
-        if (item.type == ItemType.EVENT) {
+        if (item.type == ItemType.EVENT && item.title.startsWith(DRL_DEADLINE_PREFIX)) {
+            // Nhắc hạn nộp minh chứng sự kiện ĐRL
+            title = item.title
+            text = "Hạn chót ${hm(item.timeMillis)} · ${relativeShort(item.timeMillis)}\n${item.note}"
+        } else if (item.type == ItemType.EVENT) {
             title = "📅 ${item.title}"
             text = buildString {
                 append(if (item.remindBeforeMin == 0) "Bắt đầu ngay bây giờ" else "Lúc ${hm(item.timeMillis)}")
@@ -154,4 +158,14 @@ object Notifications {
         )
 
     fun hm(ms: Long): String = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(ms))
+
+    /** "còn 3 giờ 20 phút" / "còn 2 ngày" tính từ bây giờ. */
+    private fun relativeShort(target: Long): String {
+        val min = ((target - System.currentTimeMillis()) / 60_000L).coerceAtLeast(0)
+        return when {
+            min < 60 -> "còn $min phút"
+            min < 24 * 60 -> "còn ${min / 60} giờ ${min % 60} phút"
+            else -> "còn ${min / (24 * 60)} ngày ${min % (24 * 60) / 60} giờ"
+        }
+    }
 }
