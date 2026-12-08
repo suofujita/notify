@@ -10,6 +10,7 @@ Mở menu **☰** ở góc trái để chuyển giữa các mục:
 |---|---|
 | 🏠 Trang chủ | Chú mèo tự vẽ: chớp mắt, vẫy đuôi; **chạm là kêu meo, giữ lâu là rừ rừ**, có nút tắt tiếng. Nút **🐾 Dùng tiếng mèo nhà mình**: chọn bản ghi trong mục Ghi âm hoặc file âm thanh, mèo sẽ kêu bằng tiếng thật. Đổi được sang ảnh mèo nhà bạn. Bên dưới là tóm tắt trong ngày, GPA/CPA, ĐRL |
 | 🗓 Lịch | Lịch tháng có chấm màu cho ngày có nhắc nhở, sự kiện, sự kiện ĐRL, ghi chú, chi tiêu. Chạm một ngày để xem mọi thứ trong ngày (cả báo thức), chạm dòng để mở; nút + thêm sự kiện vào ngày đang chọn |
+| 📚 Lịch học | Thời khoá biểu kỳ 20261 nạp sẵn (tuần 1 từ 31/08/2026), có cả các buổi đổi/học bù. **Theo ngày**: hôm nay học gì, tích Đi học / Vắng, đếm lên bảng; **Theo môn**: số buổi vắng + ngày vắng, số lần lên bảng + ngày; môn thí nghiệm hiện từng buổi, vắng thì đã làm bù chưa, đủ 3 buổi chưa. **TKB**: chỉnh số tuần, dán thời khoá biểu kỳ mới. Buổi học cũng hiện trên 🗓 Lịch và Trang chủ |
 | 🔔 Nhắc nhở | Nhắc 1 lần theo giờ, kèm ghi chú, ảnh, file, lời nhắc ghi âm |
 | 📅 Sự kiện | Ngày giờ, địa điểm, báo trước; đính kèm ảnh và file |
 | ⏰ Báo thức | Lặp theo thứ, chuông kêu liên tục, hiện toàn màn hình khi khoá máy, Tắt / Báo lại 5 phút |
@@ -74,6 +75,7 @@ app/src/main/java/vn/nhacnho/
 ├── AlarmScheduler.kt  # hẹn giờ bằng AlarmManager + ItemManager (lưu & hẹn)
 ├── Media.kt           # ghi âm (MediaRecorder), nhập/thu nhỏ/xoay ảnh, xoá file
 ├── RecorderService.kt # ghi âm chạy nền (foreground service)
+├── Timetable.kt      # đọc thời khoá biểu (TimetableSeed.kt = kỳ 20261), Attendance.kt = điểm danh
 ├── Drl.kt / Study.kt # khung ĐRL + sự kiện ĐRL; công thức điểm học tập
 ├── Notifications.kt   # kênh thông báo, thông báo nhắc / báo thức
 ├── Receivers.kt       # AlarmReceiver (tới giờ), ActionReceiver (Tắt/Báo lại), BootReceiver
@@ -87,6 +89,7 @@ app/src/main/java/vn/nhacnho/
     ├── StudyScreen.kt # kết quả học tập (công thức ở Study.kt)
     ├── DrlScreen.kt   # điểm rèn luyện (khung tiêu chí ở Drl.kt)
     ├── CalendarScreen.kt # lịch tháng + danh sách theo ngày
+    ├── ClassesScreen.kt # lịch học: điểm danh, theo dõi từng môn, thời khoá biểu
     ├── Common.kt      # chọn ngày, phân loại, khối đính kèm ảnh + file
     ├── EditDialog.kt  # hộp thoại thêm/sửa (+ ghi âm, chọn ảnh)
     ├── DetailDialog.kt # xem lại: ảnh, nghe ghi âm, ghi chú

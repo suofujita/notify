@@ -28,7 +28,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -50,6 +54,7 @@ import java.util.Calendar
 
 /** Loại mục hiện trên lịch, kèm màu chấm. */
 private enum class CalKind(val color: Color) {
+    CLASS(Color(0xFF00897B)),
     REMINDER(Color(0xFF1E88E5)),
     EVENT(Color(0xFF8E24AA)),
     DRL(Color(0xFFF4511E)),
@@ -87,6 +92,10 @@ fun CalendarScreen(
     val allDrlEvents by repo.drlEvents.collectAsState()
     val allNotes by repo.notes.collectAsState()
     val allExpenses by repo.expenses.collectAsState()
+    val tkb by repo.timetable.collectAsState()
+    val att by repo.attendance.collectAsState()
+    var openSession by remember { mutableStateOf<vn.nhacnho.ClassSession?>(null) }
+    val classDays = remember(tkb) { tkb.parsed.allSessions(tkb.week1).map { it.day }.toSet() }
     val now = System.currentTimeMillis()
     val today = dayKey(now)
 
@@ -98,7 +107,7 @@ fun CalendarScreen(
     val expenses = allExpenses.filter { !it.inTrash }
 
     // Đánh dấu chấm theo ngày (báo thức lặp lại không chấm để lịch khỏi rối).
-    val marks: Map<String, Set<CalKind>> = remember(items, drlEvents, notes, expenses, now / 60_000L) {
+    val marks: Map<String, Set<CalKind>> = remember(items, drlEvents, notes, expenses, classDays, now / 60_000L) {
         val m = HashMap<String, MutableSet<CalKind>>()
         fun mark(d: String, k: CalKind) { m.getOrPut(d) { mutableSetOf() }.add(k) }
         for (x in items) {
@@ -109,6 +118,7 @@ fun CalendarScreen(
             }
         }
         drlEvents.forEach { mark(dayKey(it.timeMillis), CalKind.DRL) }
+        classDays.forEach { mark(it, CalKind.CLASS) }
         notes.forEach { mark(it.day, CalKind.NOTE) }
         expenses.forEach { mark(it.day, CalKind.EXPENSE) }
         m
@@ -159,6 +169,30 @@ fun CalendarScreen(
                     CalKind.DRL, minuteOf(e.timeMillis), "🏅", e.title.ifBlank { "Sự kiện ĐRL" },
                     drlSub(e), done = e.attended || e.timeMillis < now,
                 ) { onOpen(Section.DRL) },
+            )
+        }
+        tkb.parsed.sessionsOn(day, tkb.week1).forEach { cs ->
+            add(
+                CalEntry(
+                    CalKind.CLASS, cs.startMin.coerceAtLeast(0), "📚", cs.course.title,
+                    listOf(
+                        cs.timeText,
+                        cs.room.takeIf { it.isNotEmpty() }?.let { "📍 $it" },
+                        "Tuần ${cs.week}",
+                        cs.changeNote.takeIf { it.isNotEmpty() }?.let { "🔁 $it" },
+                        attendText(att[cs.key]).takeIf { it.isNotEmpty() },
+                    ).filterNotNull().joinToString(" · "),
+                    done = day < today || (day == today && cs.endMin in 0..minuteOf(now)),
+                ) { openSession = cs },
+            )
+        }
+        tkb.parsed.movedAwayOn(day).forEach { (c, ch) ->
+            add(
+                CalEntry(
+                    CalKind.CLASS, null, "🚫", c.title,
+                    ch.toDay?.let { "Buổi này chuyển sang ${vn.nhacnho.dayShort(it)}" } ?: "Buổi này nghỉ",
+                    done = true,
+                ) { },
             )
         }
         val dayNotes = notes.filter { it.day == day }
@@ -212,6 +246,7 @@ fun CalendarScreen(
             items(entries) { EntryCard(it) }
         }
     }
+    openSession?.let { SessionDialog(it, onDismiss = { openSession = null }) }
 }
 
 @Composable
@@ -328,16 +363,16 @@ private fun DayCell(dom: Int, selected: Boolean, isToday: Boolean, sunday: Boole
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Legend() {
     val labels = listOf(
-        CalKind.REMINDER to "Nhắc nhở", CalKind.EVENT to "Sự kiện", CalKind.DRL to "ĐRL",
+        CalKind.CLASS to "Học", CalKind.REMINDER to "Nhắc nhở", CalKind.EVENT to "Sự kiện", CalKind.DRL to "ĐRL",
         CalKind.NOTE to "Ghi chú", CalKind.EXPENSE to "Chi tiêu",
     )
-    Row(
+    FlowRow(
         Modifier.fillMaxWidth().padding(horizontal = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
         labels.forEach { (k, label) ->
             Row(verticalAlignment = Alignment.CenterVertically) {

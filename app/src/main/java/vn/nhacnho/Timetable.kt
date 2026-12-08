@@ -41,7 +41,11 @@ data class ClassCourse(
     val kind: String,          // "TN", "LT+BT", ...
     val slots: List<ClassSlot>,
     val changes: List<ClassChange>,
-)
+) {
+    /** Học phần thí nghiệm (TN). */
+    val isLab: Boolean get() = kind.split('+', ' ').any { it.trim().equals("TN", true) }
+    val title: String get() = if (kind.isNotEmpty()) "$name ($kind)" else name
+}
 
 /** Một buổi học cụ thể trên lịch. */
 data class ClassSession(
@@ -53,7 +57,11 @@ data class ClassSession(
     val week: Int,
     val periods: String,
     val changeNote: String = "", // khác rỗng: buổi này đã bị đổi
-)
+) {
+    /** Khoá để lưu điểm danh của buổi này. */
+    val key: String get() = "${course.classCode}|$day"
+    val timeText: String get() = "${hhmm(startMin)}–${hhmm(endMin)}"
+}
 
 data class Timetable(val courses: List<ClassCourse>) {
     val isEmpty: Boolean get() = courses.isEmpty()
@@ -68,7 +76,7 @@ data class Timetable(val courses: List<ClassCourse>) {
             for (s in c.slots) {
                 if (s.weekday != weekday || week !in s.weeks) continue
                 // Buổi này có bị đổi không?
-                if (c.changes.any { it.fromDay == day && (it.toDay != day) }) continue
+                if (c.changes.any { it.fromDay == day }) continue
                 out += ClassSession(c, day, s.startMin, s.endMin, s.room, week, s.periods)
             }
             for (ch in c.changes) {
@@ -83,7 +91,7 @@ data class Timetable(val courses: List<ClassCourse>) {
                     if (ch.endMin >= 0) ch.endMin else base?.endMin ?: -1,
                     ch.room.ifEmpty { base?.room.orEmpty() },
                     week, "",
-                    changeNote = if (ch.fromDay == day) "Đổi giờ/phòng" else "Học bù (từ ${shortDay(ch.fromDay)})",
+                    changeNote = if (ch.fromDay == day) "Đổi giờ/phòng" else "Học bù (từ ${dayShort(ch.fromDay)})",
                 )
             }
         }
@@ -93,6 +101,16 @@ data class Timetable(val courses: List<ClassCourse>) {
     /** Buổi bị nghỉ / chuyển đi trong ngày [day] (để báo trên lịch). */
     fun movedAwayOn(day: String): List<Pair<ClassCourse, ClassChange>> =
         courses.flatMap { c -> c.changes.filter { it.fromDay == day && it.toDay != day }.map { c to it } }
+
+    /** Mọi buổi học trong kỳ (theo thứ tự ngày, giờ). */
+    fun allSessions(week1: String): List<ClassSession> {
+        if (week1.isEmpty() || courses.isEmpty()) return emptyList()
+        val start = java.time.LocalDate.parse(week1)
+        val days = sortedSetOf<String>()
+        for (i in 0 until maxWeek * 7) days += start.plusDays(i.toLong()).toString()
+        days += changeDays
+        return days.flatMap { sessionsOn(it, week1) }
+    }
 
     /** Tuần lớn nhất có học (để biết lịch kéo dài tới đâu). */
     val maxWeek: Int get() = courses.flatMap { c -> c.slots.flatMap { it.weeks } }.maxOrNull() ?: 0
@@ -125,16 +143,16 @@ fun week1FromCurrent(today: String, weekNow: Int): String {
     return monday.minusWeeks((weekNow - 1).toLong()).toString()
 }
 
-fun shortDay(day: String): String = day.split("-").let { if (it.size == 3) "${it[2]}/${it[1]}" else day }
+fun dayShort(day: String): String = day.split("-").let { if (it.size == 3) "${it[2]}/${it[1]}" else day }
 
 fun hhmm(min: Int): String = if (min < 0) "--:--" else "%02d:%02d".format(min / 60, min % 60)
 
 object TimetableParser {
     private val COURSE = Regex("""(\d{4,8})\s*-\s*([A-Z]{2,4}\d{3,5}[A-Z]?)(?:\s*\(([^)\n]{1,20})\))?""")
     private val SLOT = Regex("""(Sáng|Chiều|Tối)\s*(T\s?[2-7]|CN|Thứ\s*[2-7]|Chủ\s*nhật)\s*,?\s*Tuần\s*:?\s*(\d+(?:\s*[-–]\s*\d+)?(?:\s*,\s*\d+(?:\s*[-–]\s*\d+)?)*)""", RegexOption.IGNORE_CASE)
-    private val TIME = Regex("""(\d{1,2})\s*[:h]\s*(\d{2})\s*[-–]\s*(\d{1,2})\s*[:h]\s*(\d{2})""")
+    private val TIME = Regex("""(\d{1,2})\s*[:h]\s*(\d{2})\s*(?:[-–]|đến)\s*(\d{1,2})\s*[:h]\s*(\d{2})""")
     private val PERIOD = Regex("""[Tt]iết\s*(\d{1,2})\s*(?:[-–]|đến)\s*(\d{1,2})""")
-    private val ROOM = Regex("""(?<![\w-])([A-Z][A-Z0-9]{0,4}-[A-Z0-9][A-Z0-9.]{1,6})(?![\w-])""")
+    private val ROOM = Regex("""(?<![\w-])([A-Z][A-Z0-9]{0,4}-[A-Z0-9][A-Z0-9.]{1,6}|SVĐ?\d*|SVD\d*|Online)(?![\w-])""")
     private val CHANGE = Regex("""Buổi\s+học\s+ngày\s*(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})""", RegexOption.IGNORE_CASE)
     private val DATE = Regex("""(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})""")
     private val CANCEL = Regex("""nghỉ|hủy|huỷ|không\s+học|tạm\s+dừng""", RegexOption.IGNORE_CASE)
@@ -261,7 +279,8 @@ object TimetableParser {
             val g = it.groupValues
             st = g[1].toInt() * 60 + g[2].toInt(); en = g[3].toInt() * 60 + g[4].toInt()
         } ?: PERIOD.find(after)?.let {
-            periodTime(slot?.part ?: "Sáng", it.groupValues[1].toInt(), it.groupValues[2].toInt())?.let { (a, b) -> st = a; en = b }
+            // Phần thay đổi đánh số tiết 1–12 cả ngày (1–6 sáng, 7–12 chiều)
+            periodTime("Sáng", it.groupValues[1].toInt(), it.groupValues[2].toInt())?.let { (a, b) -> st = a; en = b }
         }
         val room = ROOM.find(after)?.groupValues?.get(1).orEmpty()
         return ClassChange(fromDay, toDay, st, en, room, text)
