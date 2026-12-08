@@ -104,6 +104,7 @@ fun relative(target: Long, now: Long): String {
 /** Các mục trong menu ☰. */
 enum class Section(val icon: String, val label: String) {
     HOME("🏠", "Trang chủ"),
+    CALENDAR("🗓", "Lịch"),
     REMINDER("🔔", "Nhắc nhở"),
     EVENT("📅", "Sự kiện"),
     ALARM("⏰", "Báo thức"),
@@ -138,6 +139,7 @@ fun MainScreen(resumeTick: Int, openId: Int, onOpenHandled: () -> Unit) {
     val allDrl by repo.drlTerms.collectAsState()
     val allCourses by repo.courses.collectAsState()
     var section by rememberSaveable { mutableStateOf(Section.HOME) }
+    var calDay by rememberSaveable { mutableStateOf(vn.nhacnho.dayKey(System.currentTimeMillis())) }
     var editing by remember { mutableStateOf<Item?>(null) }
     var viewingId by remember { mutableIntStateOf(-1) }
     val snackbar = remember { SnackbarHostState() }
@@ -251,6 +253,11 @@ fun MainScreen(resumeTick: Int, openId: Int, onOpenHandled: () -> Unit) {
                         Icon(Icons.Default.Add, contentDescription = "Thêm")
                     }
                 }
+                if (section == Section.CALENDAR) {
+                    FloatingActionButton(onClick = { editing = blankEventOn(calDay) }) {
+                        Icon(Icons.Default.Add, contentDescription = "Thêm sự kiện")
+                    }
+                }
             },
         ) { pad ->
             Column(Modifier.padding(pad).fillMaxSize()) {
@@ -258,6 +265,14 @@ fun MainScreen(resumeTick: Int, openId: Int, onOpenHandled: () -> Unit) {
                 when (section) {
                     Section.HOME -> HomeScreen(onOpen = { section = it })
                     Section.CALC -> CalculatorScreen()
+                    Section.CALENDAR -> CalendarScreen(
+                        day = calDay,
+                        onDayChange = { calDay = it },
+                        onOpenItem = { item ->
+                            if (item.type == ItemType.ALARM) editing = item else viewingId = item.id
+                        },
+                        onOpen = { section = it },
+                    )
                     Section.TRASH -> TrashScreen()
                     Section.RECORDER -> RecorderScreen(onDelete = { rec ->
                         ItemManager.trash(ctx, rec)
@@ -348,6 +363,15 @@ fun MainScreen(resumeTick: Int, openId: Int, onOpenHandled: () -> Unit) {
             },
         )
     }
+}
+
+/** Sự kiện mới vào ngày [day] (giữ giờ mặc định của [Item.blank]). */
+private fun blankEventOn(day: String): Item {
+    val base = Item.blank(ItemType.EVENT)
+    val c = java.util.Calendar.getInstance().apply { timeInMillis = base.timeMillis }
+    val d = java.util.Calendar.getInstance().apply { timeInMillis = vn.nhacnho.dayToMillis(day) }
+    c.set(d.get(java.util.Calendar.YEAR), d.get(java.util.Calendar.MONTH), d.get(java.util.Calendar.DAY_OF_MONTH))
+    return base.copy(timeMillis = c.timeInMillis)
 }
 
 private fun sortItems(list: List<Item>, now: Long): List<Item> {
