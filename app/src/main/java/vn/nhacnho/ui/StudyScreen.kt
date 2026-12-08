@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -50,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import vn.nhacnho.Course
 import vn.nhacnho.GRADES
+import vn.nhacnho.LAB_SESSIONS
 import vn.nhacnho.Grade
 import vn.nhacnho.Repo
 import vn.nhacnho.academicRank
@@ -137,8 +139,8 @@ fun StudyScreen(onDelete: (Course) -> Unit) {
                 )
             }
             list.forEach { c ->
-                if (tab == 0) OfficialCard(c, showTerm = term == ALL) { editing = c }
-                else TargetCard(c, showTerm = term == ALL) { editing = c }
+                if (tab == 0) OfficialCard(c, showTerm = term == ALL, onChange = repo::upsertCourse) { editing = c }
+                else TargetCard(c, showTerm = term == ALL, onChange = repo::upsertCourse) { editing = c }
             }
             Spacer(Modifier.height(96.dp))
         }
@@ -181,7 +183,7 @@ private fun OfficialSummary(active: List<Course>, terms: List<String>, term: Str
                     gpa?.let { Text("  ${academicRank(it)}", style = MaterialTheme.typography.labelLarge) }
                 }
                 Text(
-                    "${inTerm.sumOf { it.credits }} tín chỉ · ${inTerm.count { it.grade != null }}/${inTerm.size} môn đã có điểm",
+                    "Đăng ký ${inTerm.sumOf { it.credits }} tín chỉ (${inTerm.size} môn) · ${inTerm.count { it.grade != null }}/${inTerm.size} môn đã có điểm",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -193,7 +195,7 @@ private fun OfficialSummary(active: List<Course>, terms: List<String>, term: Str
                 cpaValue?.let { Text("  ${academicRank(it)}", style = MaterialTheme.typography.labelLarge) }
             }
             Text(
-                "Tích lũy ${accumulatedCredits(active)} tín chỉ (môn học lại tính lần cao nhất)",
+                "Tổng đã đăng ký ${active.sumOf { it.credits }} tín chỉ · tích lũy ${accumulatedCredits(active)} tín chỉ (môn học lại tính lần cao nhất)",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -262,10 +264,13 @@ private fun CourseHeader(c: Course, showTerm: Boolean, badge: Grade?, badgeLabel
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(c.name, style = MaterialTheme.typography.titleMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(vertical = 2.dp)) {
+                Tag("${c.credits} tín chỉ", MaterialTheme.colorScheme.primary)
+                if (c.hasLab) Tag("🧪 Có thí nghiệm", MaterialTheme.colorScheme.tertiary)
+            }
             Text(
                 buildString {
                     if (showTerm) append("${c.term} · ")
-                    append("${c.credits} TC · ")
                     append(if (c.weight >= 1.0) "Chỉ cuối kỳ" else "QT ${Math.round((1 - c.weight) * 100)}% – CK ${Math.round(c.weight * 100)}%")
                     if (!c.inGpa) append(" · không tính GPA")
                 },
@@ -283,9 +288,56 @@ private fun CourseHeader(c: Course, showTerm: Boolean, badge: Grade?, badgeLabel
     }
 }
 
+@Composable
+private fun Tag(text: String, color: Color) {
+    Surface(shape = RoundedCornerShape(8.dp), color = color.copy(alpha = 0.12f)) {
+        Text(
+            text,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = color,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+        )
+    }
+}
+
+/** Hàng thí nghiệm: 3 ô tích cho 3 buổi + ô Pass. Tích trực tiếp trên thẻ, lưu ngay. */
+@Composable
+private fun LabRow(c: Course, onChange: (Course) -> Unit) {
+    if (!c.hasLab) return
+    Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
+            val done = (0 until LAB_SESSIONS).count { c.labSession(it) }
+            Text(
+                "🧪 Thí nghiệm: $done/$LAB_SESSIONS buổi" + if (c.labPassed) " · ✓ Đã pass" else "",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(start = 4.dp, top = 2.dp),
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                (0 until LAB_SESSIONS).forEach { i ->
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        Checkbox(checked = c.labSession(i), onCheckedChange = { onChange(c.withLabSession(i, it)) })
+                        Text("Buổi ${i + 1}", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                    Checkbox(checked = c.labPassed, onCheckedChange = { onChange(c.copy(labPassed = it)) })
+                    Text(
+                        "Pass",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Bold,
+                        color = if (c.labPassed) Color(0xFF2E7D32) else Color.Unspecified,
+                    )
+                }
+            }
+        }
+    }
+}
+
 /** Thẻ môn ở tab Điểm chính thức. */
 @Composable
-private fun OfficialCard(c: Course, showTerm: Boolean, onClick: () -> Unit) {
+private fun OfficialCard(c: Course, showTerm: Boolean, onChange: (Course) -> Unit, onClick: () -> Unit) {
     val g = c.grade
     Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).clickable(onClick = onClick)) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -296,6 +348,7 @@ private fun OfficialCard(c: Course, showTerm: Boolean, onClick: () -> Unit) {
                 ScoreBox("Điểm HP", c.score?.let { fmtScore(it) } ?: "?", Modifier.weight(1f), bold = true)
                 ScoreBox("Điểm chữ", g?.letter ?: "?", Modifier.weight(1f), bold = true, color = gradeColor(g))
             }
+            LabRow(c, onChange)
             if (c.failedComponent) {
                 Text("⚠️ Có điểm thành phần dưới 3 (điểm liệt) → F", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
@@ -315,7 +368,7 @@ private fun OfficialCard(c: Course, showTerm: Boolean, onClick: () -> Unit) {
 
 /** Thẻ môn ở tab Mục tiêu. */
 @Composable
-private fun TargetCard(c: Course, showTerm: Boolean, onClick: () -> Unit) {
+private fun TargetCard(c: Course, showTerm: Boolean, onChange: (Course) -> Unit, onClick: () -> Unit) {
     val t = c.targetGrade
     val g = c.grade
     Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).clickable(onClick = onClick)) {
@@ -341,6 +394,7 @@ private fun TargetCard(c: Course, showTerm: Boolean, onClick: () -> Unit) {
                 }
             }
             Text(status, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+            LabRow(c, onChange)
         }
     }
 }
@@ -383,6 +437,7 @@ private fun CourseDialog(
     var tProcess by remember { mutableStateOf(initial.targetProcess?.let { fmtScore(it) } ?: "") }
     var tFinal by remember { mutableStateOf(initial.targetFinal?.let { fmtScore(it) } ?: "") }
     var inGpa by remember { mutableStateOf(initial.inGpa) }
+    var hasLab by remember { mutableStateOf(initial.hasLab) }
     var error by remember { mutableStateOf<String?>(null) }
     val isNew = initial.id == 0
 
@@ -409,7 +464,7 @@ private fun CourseDialog(
                         terms.forEach { t -> FilterChip(selected = term == t, onClick = { term = t }, label = { Text(t) }) }
                     }
                 }
-                Text("Số tín chỉ", style = MaterialTheme.typography.labelLarge)
+                Text("Số tín chỉ học phần", style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     (1..5).forEach { n ->
                         FilterChip(selected = credits == "$n", onClick = { credits = "$n" }, label = { Text("$n") })
@@ -419,6 +474,17 @@ private fun CourseDialog(
                         singleLine = true, modifier = Modifier.width(72.dp),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     )
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("🧪 Có thí nghiệm")
+                        Text(
+                            "Hiện 3 ô tích cho 3 buổi và ô Pass trên thẻ môn",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(checked = hasLab, onCheckedChange = { hasLab = it })
                 }
                 Text("Trọng số (quá trình – cuối kỳ)", style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -542,7 +608,7 @@ private fun CourseDialog(
                     onSave(
                         initial.copy(
                             name = name.trim(), term = term.trim(), credits = cr, weight = weight,
-                            process = if (weight >= 1.0) null else p, final = f, target = target, inGpa = inGpa,
+                            process = if (weight >= 1.0) null else p, final = f, target = target, inGpa = inGpa, hasLab = hasLab,
                             targetProcess = if (weight >= 1.0) null else parseScore(tProcess),
                             targetFinal = parseScore(tFinal),
                         ),
