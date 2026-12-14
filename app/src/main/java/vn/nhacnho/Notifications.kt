@@ -28,17 +28,17 @@ object Notifications {
     fun createChannels(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
         val remind = NotificationChannel(
-            CH_REMIND, "Nhắc nhở & sự kiện", NotificationManager.IMPORTANCE_HIGH,
+            CH_REMIND, tr("Nhắc nhở & sự kiện", "Reminders & events"), NotificationManager.IMPORTANCE_HIGH,
         ).apply {
-            description = "Thông báo khi đến giờ nhắc hoặc sắp tới sự kiện"
+            description = tr("Thông báo khi đến giờ nhắc hoặc sắp tới sự kiện", "When a reminder is due or an event is coming up")
             enableVibration(true)
         }
         val alarmSound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
             ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
         val alarm = NotificationChannel(
-            CH_ALARM, "Báo thức", NotificationManager.IMPORTANCE_HIGH,
+            CH_ALARM, tr("Báo thức", "Alarms"), NotificationManager.IMPORTANCE_HIGH,
         ).apply {
-            description = "Chuông báo thức"
+            description = tr("Chuông báo thức", "Alarm ringing")
             setSound(
                 alarmSound,
                 AudioAttributes.Builder()
@@ -51,12 +51,12 @@ object Notifications {
             setBypassDnd(true)
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
-        val cls = NotificationChannel(CH_CLASS, "Lịch học", NotificationManager.IMPORTANCE_HIGH).apply {
-            description = "Nhắc trước giờ học và lịch học ngày mai"
+        val cls = NotificationChannel(CH_CLASS, tr("Lịch học", "Classes"), NotificationManager.IMPORTANCE_HIGH).apply {
+            description = tr("Nhắc trước giờ học và lịch học ngày mai", "Before each class and tomorrow's schedule")
             enableVibration(true)
         }
-        val exam = NotificationChannel(CH_EXAM, "Lịch thi", NotificationManager.IMPORTANCE_HIGH).apply {
-            description = "Nhắc trước ngày thi và giờ thi"
+        val exam = NotificationChannel(CH_EXAM, tr("Lịch thi", "Exams"), NotificationManager.IMPORTANCE_HIGH).apply {
+            description = tr("Nhắc trước ngày thi và giờ thi", "Before exam days and exam times")
             enableVibration(true)
             vibrationPattern = longArrayOf(0, 500, 300, 500)
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
@@ -91,19 +91,19 @@ object Notifications {
         if (item.type == ItemType.EVENT && item.title.startsWith(DRL_DEADLINE_PREFIX)) {
             // Nhắc hạn nộp minh chứng sự kiện ĐRL
             title = item.title
-            text = "Hạn chót ${hm(item.timeMillis)} · ${relativeShort(item.timeMillis)}\n${item.note}"
+            text = tr("Hạn chót ", "Deadline ") + "${hm(item.timeMillis)} · ${relativeShort(item.timeMillis)}\n${item.note}"
         } else if (item.type == ItemType.EVENT) {
             title = "📅 ${item.title}"
             text = buildString {
-                append(if (item.remindBeforeMin == 0) "Bắt đầu ngay bây giờ" else "Lúc ${hm(item.timeMillis)}")
+                append(if (item.remindBeforeMin == 0) tr("Bắt đầu ngay bây giờ", "Starting now") else tr("Lúc ", "At ") + hm(item.timeMillis))
                 if (item.location.isNotBlank()) append(" · ${item.location}")
                 if (item.note.isNotBlank()) append("\n${item.note}")
             }
         } else {
             title = "🔔 ${item.title}"
-            text = item.note.ifBlank { "Đến giờ rồi!" }
+            text = item.note.ifBlank { tr("Đến giờ rồi!", "It's time!") }
         }
-        val fullText = if (item.audioPath.isNotEmpty()) "$text\n🎙 Có ghi âm – chạm để nghe" else text
+        val fullText = if (item.audioPath.isNotEmpty()) "$text\n" + tr("🎙 Có ghi âm – chạm để nghe", "🎙 Has a voice note – tap to listen") else text
         val picture = item.images.firstOrNull()?.let { Media.decodeSampled(it, 1024) }
         val style = if (picture != null) {
             NotificationCompat.BigPictureStyle()
@@ -144,7 +144,7 @@ object Notifications {
             .setSmallIcon(R.drawable.ic_notify)
             .setColor(ACCENT)
             .setContentTitle("⏰ ${item.title}")
-            .setContentText("Báo thức ${hm(System.currentTimeMillis())}")
+            .setContentText(tr("Báo thức ", "Alarm ") + hm(System.currentTimeMillis()))
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
@@ -152,8 +152,8 @@ object Notifications {
             .setContentIntent(fullScreen)
             .setOngoing(true)
             .setAutoCancel(false)
-            .addAction(0, "Báo lại $SNOOZE_MINUTES phút", actionPi(ctx, item.id, ACTION_SNOOZE))
-            .addAction(0, "Tắt", actionPi(ctx, item.id, ACTION_DISMISS))
+            .addAction(0, tr("Báo lại $SNOOZE_MINUTES phút", "Snooze $SNOOZE_MINUTES min"), actionPi(ctx, item.id, ACTION_SNOOZE))
+            .addAction(0, tr("Tắt", "Dismiss"), actionPi(ctx, item.id, ACTION_DISMISS))
             .build()
         // Chuông lặp liên tục cho tới khi tắt
         n.flags = n.flags or Notification.FLAG_INSISTENT
@@ -208,9 +208,9 @@ object Notifications {
     private fun relativeShort(target: Long): String {
         val min = ((target - System.currentTimeMillis()) / 60_000L).coerceAtLeast(0)
         return when {
-            min < 60 -> "còn $min phút"
-            min < 24 * 60 -> "còn ${min / 60} giờ ${min % 60} phút"
-            else -> "còn ${min / (24 * 60)} ngày ${min % (24 * 60) / 60} giờ"
+            min < 60 -> tr("còn $min phút", "in $min min")
+            min < 24 * 60 -> tr("còn ${min / 60} giờ ${min % 60} phút", "in ${min / 60} h ${min % 60} min")
+            else -> tr("còn ${min / (24 * 60)} ngày ${min % (24 * 60) / 60} giờ", "in ${min / (24 * 60)} d ${min % (24 * 60) / 60} h")
         }
     }
 }

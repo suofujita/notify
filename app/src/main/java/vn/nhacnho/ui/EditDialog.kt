@@ -65,10 +65,10 @@ import java.util.Calendar
 private val BEFORE_OPTIONS = listOf(0, 5, 15, 30, 60, 120, 1440)
 
 fun beforeLabel(min: Int): String = when {
-    min == 0 -> "đúng giờ"
-    min < 60 -> "$min phút"
-    min < 1440 -> "${min / 60} giờ"
-    else -> "${min / 1440} ngày"
+    min == 0 -> tr("đúng giờ", "on time")
+    min < 60 -> tr("$min phút", "$min min before")
+    min < 1440 -> tr("${min / 60} giờ", "${min / 60} h before")
+    else -> tr("${min / 1440} ngày", "${min / 1440} d before")
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -124,7 +124,7 @@ fun EditDialog(
         } catch (e: Exception) {
             r.release()
             f.delete()
-            error = "Không ghi âm được"
+            error = tr("Không ghi âm được", "Couldn't record")
         }
     }
 
@@ -158,7 +158,7 @@ fun EditDialog(
     }
 
     val micLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
-        if (ok) startRec() else error = "Cần quyền micro để ghi âm"
+        if (ok) startRec() else error = tr("Cần quyền micro để ghi âm", "Microphone permission needed")
     }
 
     /** Huỷ: xoá file vừa tạo. Lưu: xoá file cũ không còn dùng. */
@@ -173,7 +173,7 @@ fun EditDialog(
 
     AlertDialog(
         onDismissRequest = { if (recorder == null) cancel() },
-        title = { Text((if (isNew) "Thêm " else "Sửa ") + type.label.lowercase()) },
+        title = { Text((if (isNew) tr("Thêm ", "Add ") else tr("Sửa ", "Edit ")) + type.label.lowercase()) },
         text = {
             Column(
                 Modifier.verticalScroll(rememberScrollState()),
@@ -185,9 +185,9 @@ fun EditDialog(
                     label = {
                         Text(
                             when (type) {
-                                ItemType.REMINDER -> "Nhắc việc gì?"
-                                ItemType.EVENT -> "Tên sự kiện"
-                                ItemType.ALARM -> "Nhãn"
+                                ItemType.REMINDER -> tr("Nhắc việc gì?", "Remind me to…")
+                                ItemType.EVENT -> tr("Tên sự kiện", "Event name")
+                                ItemType.ALARM -> tr("Nhãn", "Label")
                             },
                         )
                     },
@@ -204,7 +204,7 @@ fun EditDialog(
                     ) {
                         Text("%02d:%02d".format(hour, minute), style = MaterialTheme.typography.headlineMedium)
                     }
-                    Text("Lặp lại: ${vn.nhacnho.repeatText(days)}", style = MaterialTheme.typography.labelLarge)
+                    Text(tr("Lặp lại: ", "Repeat: ") + vn.nhacnho.repeatText(days), style = MaterialTheme.typography.labelLarge)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         WEEK_DAYS.forEach { d ->
                             FilterChip(
@@ -230,11 +230,11 @@ fun EditDialog(
                     OutlinedTextField(
                         value = location,
                         onValueChange = { location = it },
-                        label = { Text("Địa điểm (tuỳ chọn)") },
+                        label = { Text(tr("Địa điểm (tuỳ chọn)", "Location (optional)")) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    Text("Báo trước", style = MaterialTheme.typography.labelLarge)
+                    Text(tr("Báo trước", "Remind"), style = MaterialTheme.typography.labelLarge)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         BEFORE_OPTIONS.forEach { m ->
                             FilterChip(
@@ -250,14 +250,14 @@ fun EditDialog(
                     OutlinedTextField(
                         value = note,
                         onValueChange = { note = it },
-                        label = { Text("Ghi chú (tuỳ chọn)") },
+                        label = { Text(tr("Ghi chú (tuỳ chọn)", "Note (optional)")) },
                         minLines = 2,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
 
                 if (type != ItemType.ALARM) {
-                    Text("Đính kèm", style = MaterialTheme.typography.labelLarge)
+                    Text(tr("Đính kèm", "Attachments"), style = MaterialTheme.typography.labelLarge)
 
                     // Ảnh + file
                     AttachmentsEditor(
@@ -277,13 +277,13 @@ fun EditDialog(
                                 containerColor = MaterialTheme.colorScheme.errorContainer,
                             ),
                             modifier = Modifier.fillMaxWidth(),
-                        ) { Text("● Đang ghi ${mmss(recElapsed)} – bấm để dừng") }
+                        ) { Text(tr("● Đang ghi ${mmss(recElapsed)} – bấm để dừng", "● Recording ${mmss(recElapsed)} – tap to stop")) }
 
                         audioPath.isNotEmpty() -> {
                             AudioPlayerRow(audioPath, onDelete = { audioPath = "" })
                             TextButton(onClick = {
                                 if (hasMic(ctx)) startRec() else micLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                            }) { Text("🎙 Ghi lại bản khác") }
+                            }) { Text(tr("🎙 Ghi lại bản khác", "🎙 Record again")) }
                         }
 
                         else -> FilledTonalButton(
@@ -291,7 +291,7 @@ fun EditDialog(
                                 if (hasMic(ctx)) startRec() else micLauncher.launch(Manifest.permission.RECORD_AUDIO)
                             },
                             modifier = Modifier.fillMaxWidth(),
-                        ) { Text("🎙 Ghi âm lời nhắc") }
+                        ) { Text(tr("🎙 Ghi âm lời nhắc", "🎙 Record a voice note")) }
                     }
                 }
 
@@ -300,9 +300,9 @@ fun EditDialog(
         },
         confirmButton = {
             TextButton(enabled = recorder == null, onClick = {
-                val cleanTitle = title.trim().ifEmpty { if (type == ItemType.ALARM) "Báo thức" else "" }
+                val cleanTitle = title.trim().ifEmpty { if (type == ItemType.ALARM) tr("Báo thức", "Alarm") else "" }
                 if (cleanTitle.isEmpty()) {
-                    error = "Nhập tiêu đề đã nhé"
+                    error = tr("Nhập tiêu đề đã nhé", "Please enter a title")
                     return@TextButton
                 }
                 val item = initial.copy(
@@ -322,15 +322,15 @@ fun EditDialog(
                 val now = System.currentTimeMillis()
                 when {
                     type == ItemType.REMINDER && time <= now -> {
-                        error = "Giờ nhắc phải ở tương lai"
+                        error = tr("Giờ nhắc phải ở tương lai", "Reminder time must be in the future")
                         return@TextButton
                     }
                     type == ItemType.EVENT && isNew && time <= now -> {
-                        error = "Sự kiện phải ở tương lai"
+                        error = tr("Sự kiện phải ở tương lai", "Event must be in the future")
                         return@TextButton
                     }
                     type == ItemType.EVENT && time > now && AlarmScheduler.nextTrigger(item, now) == null -> {
-                        error = "Mốc báo trước đã qua – chọn mốc ngắn hơn"
+                        error = tr("Mốc báo trước đã qua – chọn mốc ngắn hơn", "That reminder time has passed – pick a shorter one")
                         return@TextButton
                     }
                 }

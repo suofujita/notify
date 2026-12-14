@@ -94,17 +94,17 @@ import java.util.Date
 import java.util.Locale
 
 private val VI = Locale.forLanguageTag("vi")
-fun fmtDate(ms: Long): String = SimpleDateFormat("EEE, dd/MM/yyyy", VI).format(Date(ms))
+fun fmtDate(ms: Long): String = SimpleDateFormat("EEE, dd/MM/yyyy", Lang.locale).format(Date(ms))
 fun fmtTime(ms: Long): String = SimpleDateFormat("HH:mm", VI).format(Date(ms))
 
 /** "còn 2 giờ 5 phút", "còn 3 ngày" ... */
 fun relative(target: Long, now: Long): String {
     val min = ((target - now) / 60_000L).coerceAtLeast(0)
     return when {
-        min < 1 -> "dưới 1 phút nữa"
-        min < 60 -> "còn $min phút"
-        min < 24 * 60 -> "còn ${min / 60} giờ ${min % 60} phút"
-        else -> "còn ${min / (24 * 60)} ngày"
+        min < 1 -> tr("dưới 1 phút nữa", "in under a minute")
+        min < 60 -> tr("còn $min phút", "in $min min")
+        min < 24 * 60 -> tr("còn ${min / 60} giờ ${min % 60} phút", "in ${min / 60} h ${min % 60} min")
+        else -> tr("còn ${min / (24 * 60)} ngày", "in ${min / (24 * 60)} days")
     }
 }
 
@@ -167,7 +167,7 @@ fun MainScreen(resumeTick: Int, openId: Int, onOpenHandled: () -> Unit) {
         scope.launch {
             snackbar.currentSnackbarData?.dismiss()
             val r = snackbar.showSnackbar(
-                "Đã chuyển \"$label\" vào thùng rác",
+                tr("Đã chuyển \"$label\" vào thùng rác", "Moved \"$label\" to trash"),
                 actionLabel = tr("Hoàn tác", "Undo"),
                 duration = SnackbarDuration.Short,
             )
@@ -263,7 +263,7 @@ fun MainScreen(resumeTick: Int, openId: Int, onOpenHandled: () -> Unit) {
                         if (section != Section.TRASH) {
                             IconButton(onClick = { section = Section.TRASH }) {
                                 BadgedBox(badge = { if (trashCount > 0) Badge { Text("$trashCount") } }) {
-                                    Icon(Icons.Default.Delete, contentDescription = "Thùng rác")
+                                    Icon(Icons.Default.Delete, contentDescription = tr("Thùng rác", "Trash"))
                                 }
                             }
                         }
@@ -279,7 +279,7 @@ fun MainScreen(resumeTick: Int, openId: Int, onOpenHandled: () -> Unit) {
                 }
                 if (section == Section.CALENDAR) {
                     FloatingActionButton(onClick = { editing = blankEventOn(calDay) }) {
-                        Icon(Icons.Default.Add, contentDescription = "Thêm sự kiện")
+                        Icon(Icons.Default.Add, contentDescription = tr("Thêm sự kiện", "Add event"))
                     }
                 }
             },
@@ -311,12 +311,12 @@ fun MainScreen(resumeTick: Int, openId: Int, onOpenHandled: () -> Unit) {
                         },
                         onDeleteDone = { list ->
                             list.forEach { ItemManager.trash(ctx, it) }
-                            undoable("${list.size} việc đã xong") { list.forEach { ItemManager.restore(ctx, it) } }
+                            undoable(tr("${list.size} việc đã xong", "${list.size} done tasks")) { list.forEach { ItemManager.restore(ctx, it) } }
                         },
                     )
                     Section.NOTES -> NotesScreen(onDelete = { n ->
                         ItemManager.trash(ctx, n)
-                        undoable(n.text.take(30).ifBlank { "ghi chú" }) { ItemManager.restore(ctx, n) }
+                        undoable(n.text.take(30).ifBlank { tr("ghi chú", "note") }) { ItemManager.restore(ctx, n) }
                     })
                     Section.STUDY -> StudyScreen(onDelete = { c ->
                         ItemManager.trash(ctx, c)
@@ -325,7 +325,7 @@ fun MainScreen(resumeTick: Int, openId: Int, onOpenHandled: () -> Unit) {
                     Section.DRL -> DrlScreen(
                         onDelete = { t ->
                             ItemManager.trash(ctx, t)
-                            undoable("ĐRL kỳ ${t.name}") { ItemManager.restore(ctx, t) }
+                            undoable(tr("ĐRL kỳ ${t.name}", "Conduct term ${t.name}")) { ItemManager.restore(ctx, t) }
                         },
                         onDeleteEvent = { e ->
                             ItemManager.trash(ctx, e)
@@ -342,7 +342,7 @@ fun MainScreen(resumeTick: Int, openId: Int, onOpenHandled: () -> Unit) {
                         if (list.isEmpty()) {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 Text(
-                                    "Chưa có ${type.label.lowercase()} nào.\nBấm + để thêm.",
+                                    tr("Chưa có ${type.label.lowercase()} nào.\nBấm + để thêm.", "No ${type.label.lowercase()}s yet.\nTap + to add one."),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
@@ -439,22 +439,22 @@ private fun ItemCard(item: Item, now: Long, onClick: () -> Unit, onToggle: (Bool
                         Text("${item.title} · ${repeatText(item.repeatDays)}")
                         if (item.enabled) {
                             val next = AlarmScheduler.nextAlarmTime(item.hour, item.minute, item.repeatDays, now)
-                            Sub("Kêu sau ${relative(next, now).removePrefix("còn ")}")
+                            Sub(tr("Kêu sau ${relative(next, now).removePrefix("còn ")}", "Rings ${relative(next, now)}"))
                         }
                     }
                     ItemType.REMINDER -> {
                         Text(item.title, style = MaterialTheme.typography.titleMedium)
                         Sub("${fmtTime(item.timeMillis)} · ${fmtDate(item.timeMillis)}")
                         if (item.note.isNotBlank()) Sub(item.note)
-                        Sub(if (inactive) "✓ Đã nhắc" else relative(item.timeMillis, now))
+                        Sub(if (inactive) tr("✓ Đã nhắc", "✓ Done") else relative(item.timeMillis, now))
                     }
                     ItemType.EVENT -> {
                         Text(item.title, style = MaterialTheme.typography.titleMedium)
                         Sub("${fmtDate(item.timeMillis)} · ${fmtTime(item.timeMillis)}")
                         if (item.location.isNotBlank()) Sub("📍 ${item.location}")
                         Sub(
-                            if (inactive) "Đã diễn ra"
-                            else "${relative(item.timeMillis, now)} · báo trước ${beforeLabel(item.remindBeforeMin)}",
+                            if (inactive) tr("Đã diễn ra", "Already happened")
+                            else "${relative(item.timeMillis, now)} · " + tr("báo trước ", "remind ") + beforeLabel(item.remindBeforeMin),
                         )
                     }
                 }
@@ -499,7 +499,7 @@ private fun PermissionBanners(resumeTick: Int) {
             !ctx.getSystemService(NotificationManager::class.java).canUseFullScreenIntent()
     }
     if (needNotif) {
-        Banner("Thông báo đang bị tắt – app sẽ không nhắc được.") {
+        Banner(tr("Thông báo đang bị tắt – app sẽ không nhắc được.", "Notifications are off – the app can't remind you.")) {
             ctx.startActivity(
                 Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                     .putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName),
@@ -507,7 +507,7 @@ private fun PermissionBanners(resumeTick: Int) {
         }
     }
     if (needExact && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        Banner("Cần quyền \"Báo thức & lời nhắc\" để kêu đúng giờ.") {
+        Banner(tr("Cần quyền \"Báo thức & lời nhắc\" để kêu đúng giờ.", "Allow \"Alarms & reminders\" so it rings on time.")) {
             openSettings(ctx, Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM)
         }
     }
@@ -516,12 +516,12 @@ private fun PermissionBanners(resumeTick: Int) {
         !ctx.getSystemService(android.os.PowerManager::class.java).isIgnoringBatteryOptimizations(ctx.packageName)
     }
     if (needBattery) {
-        Banner("Tắt tối ưu pin cho app để thông báo lịch học, lịch thi không bị trễ.") {
+        Banner(tr("Tắt tối ưu pin cho app để thông báo lịch học, lịch thi không bị trễ.", "Turn off battery optimization so class/exam alerts aren't late.")) {
             openSettings(ctx, Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
         }
     }
     if (needFullScreen && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-        Banner("Cho phép hiện toàn màn hình để báo thức bật lên khi khoá máy.") {
+        Banner(tr("Cho phép hiện toàn màn hình để báo thức bật lên khi khoá máy.", "Allow full-screen alerts so alarms show on the lock screen.")) {
             openSettings(ctx, Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT)
         }
     }
@@ -551,7 +551,7 @@ private fun Banner(text: String, onFix: () -> Unit) {
                 style = MaterialTheme.typography.bodyMedium,
             )
             Spacer(Modifier.width(8.dp))
-            TextButton(onClick = onFix) { Text("Cấp quyền") }
+            TextButton(onClick = onFix) { Text(tr("Cấp quyền", "Allow")) }
         }
     }
 }
