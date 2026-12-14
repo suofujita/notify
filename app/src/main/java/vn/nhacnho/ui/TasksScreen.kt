@@ -43,6 +43,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import vn.nhacnho.tr
 import vn.nhacnho.Repo
 import vn.nhacnho.Task
 
@@ -79,7 +80,7 @@ fun TasksScreen(onDelete: (Task) -> Unit, onDeleteDone: (List<Task>) -> Unit) {
             OutlinedTextField(
                 value = input,
                 onValueChange = { input = it },
-                placeholder = { Text("Thêm việc cần làm…") },
+                placeholder = { Text(tr("Thêm việc cần làm…", "Add a to-do…")) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { add() }),
@@ -87,7 +88,7 @@ fun TasksScreen(onDelete: (Task) -> Unit, onDeleteDone: (List<Task>) -> Unit) {
             )
             Spacer(Modifier.width(8.dp))
             FilledIconButton(onClick = { add() }, enabled = input.isNotBlank()) {
-                Icon(Icons.Default.Add, contentDescription = "Thêm việc")
+                Icon(Icons.Default.Add, contentDescription = tr("Thêm việc", "Add task"))
             }
         }
 
@@ -108,7 +109,7 @@ fun TasksScreen(onDelete: (Task) -> Unit, onDeleteDone: (List<Task>) -> Unit) {
         if (active.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(
-                    "Chưa có việc nào.\nGõ vào ô phía trên để thêm.",
+                    tr("Chưa có việc nào.\nGõ vào ô phía trên để thêm.", "No tasks yet.\nType in the box above to add one."),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -127,12 +128,12 @@ fun TasksScreen(onDelete: (Task) -> Unit, onDeleteDone: (List<Task>) -> Unit) {
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                "Đã xong (${done.size})",
+                                tr("Đã xong (${done.size})", "Done (${done.size})"),
                                 style = MaterialTheme.typography.titleSmall,
                                 modifier = Modifier.weight(1f),
                             )
                             TextButton(onClick = { onDeleteDone(done) }) {
-                                Text("Xoá việc đã xong")
+                                Text(tr("Xoá việc đã xong", "Clear done tasks"))
                             }
                         }
                     }
@@ -148,7 +149,7 @@ fun TasksScreen(onDelete: (Task) -> Unit, onDeleteDone: (List<Task>) -> Unit) {
         var text by remember(t.id) { mutableStateOf(t.title) }
         AlertDialog(
             onDismissRequest = { renaming = null },
-            title = { Text("Sửa việc") },
+            title = { Text(tr("Sửa việc", "Edit task")) },
             text = {
                 OutlinedTextField(value = text, onValueChange = { text = it }, singleLine = true)
             },
@@ -159,9 +160,9 @@ fun TasksScreen(onDelete: (Task) -> Unit, onDeleteDone: (List<Task>) -> Unit) {
                         repo.upsertTask(t.copy(title = text.trim()))
                         renaming = null
                     },
-                ) { Text("Lưu") }
+                ) { Text(tr("Lưu", "Save")) }
             },
-            dismissButton = { TextButton(onClick = { renaming = null }) { Text("Huỷ") } },
+            dismissButton = { TextButton(onClick = { renaming = null }) { Text(tr("Huỷ", "Cancel")) } },
         )
     }
 }
@@ -179,7 +180,7 @@ private fun TaskRow(t: Task, onToggle: () -> Unit, onEdit: () -> Unit, onDelete:
                 modifier = Modifier.weight(1f).clickable(onClick = onEdit).padding(vertical = 14.dp),
             )
             IconButton(onClick = onDelete) {
-                Icon(Icons.Default.Close, contentDescription = "Xoá")
+                Icon(Icons.Default.Close, contentDescription = tr("Xoá", "Delete"))
             }
         }
     }

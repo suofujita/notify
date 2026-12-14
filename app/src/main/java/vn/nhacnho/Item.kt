@@ -4,10 +4,13 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Calendar
 
-enum class ItemType(val label: String) {
-    REMINDER("Nhắc nhở"),
-    EVENT("Sự kiện"),
-    ALARM("Báo thức"),
+enum class ItemType(private val vi: String, private val en: String) {
+    REMINDER("Nhắc nhở", "Reminder"),
+    EVENT("Sự kiện", "Event"),
+    ALARM("Báo thức", "Alarm"),
+    ;
+
+    val label: String get() = tr(vi, en)
 }
 
 /**
@@ -89,7 +92,7 @@ data class Item(
                 set(Calendar.MILLISECOND, 0)
             }
             return when (type) {
-                ItemType.ALARM -> Item(0, type, "Báo thức", hour = 6, minute = 30)
+                ItemType.ALARM -> Item(0, type, tr("Báo thức", "Alarm"), hour = 6, minute = 30)
                 else -> Item(0, type, "", timeMillis = c.timeInMillis)
             }
         }
@@ -236,6 +239,15 @@ data class Expense(
 
 val EXPENSE_CATEGORIES = listOf("🍜 Ăn uống", "🛵 Đi lại", "📚 Học tập", "🛒 Mua sắm", "🐱 Thú cưng", "💡 Hoá đơn", "🎮 Giải trí", "📦 Khác")
 
+private val EXPENSE_CATEGORIES_EN = listOf("🍜 Food", "🛵 Transport", "📚 Study", "🛒 Shopping", "🐱 Pets", "💡 Bills", "🎮 Fun", "📦 Other")
+
+/** Tên danh mục chi tiêu để hiển thị (dữ liệu vẫn lưu bằng tên tiếng Việt). */
+fun categoryLabel(c: String): String {
+    if (!Lang.isEn) return c
+    val i = EXPENSE_CATEGORIES.indexOf(c)
+    return if (i >= 0) EXPENSE_CATEGORIES_EN[i] else if (c == "Khác") "Other" else c
+}
+
 /** "yyyy-MM-dd" cho một thời điểm. */
 fun dayKey(ms: Long): String =
     java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date(ms))
@@ -265,14 +277,15 @@ val WEEK_DAYS = listOf(
 )
 
 fun dayLabel(day: Int): String = when (day) {
-    Calendar.SUNDAY -> "CN"
-    else -> "T$day" // Calendar.MONDAY = 2 → "T2" ... SATURDAY = 7 → "T7"
+    Calendar.SUNDAY -> tr("CN", "Sun")
+    else -> if (Lang.isEn) listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat")[day - 2]
+    else "T$day" // Calendar.MONDAY = 2 → "T2" ... SATURDAY = 7 → "T7"
 }
 
 fun repeatText(days: Set<Int>): String = when {
-    days.isEmpty() -> "Một lần"
-    days.size == 7 -> "Hằng ngày"
-    days == WEEK_DAYS.take(5).toSet() -> "Thứ 2 – Thứ 6"
-    days == setOf(Calendar.SATURDAY, Calendar.SUNDAY) -> "Cuối tuần"
+    days.isEmpty() -> tr("Một lần", "Once")
+    days.size == 7 -> tr("Hằng ngày", "Every day")
+    days == WEEK_DAYS.take(5).toSet() -> tr("Thứ 2 – Thứ 6", "Mon – Fri")
+    days == setOf(Calendar.SATURDAY, Calendar.SUNDAY) -> tr("Cuối tuần", "Weekends")
     else -> WEEK_DAYS.filter { it in days }.joinToString(", ") { dayLabel(it) }
 }

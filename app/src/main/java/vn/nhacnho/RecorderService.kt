@@ -70,7 +70,7 @@ class RecorderService : Service() {
         } catch (e: Exception) {
             r.release()
             f.delete()
-            Toast.makeText(this, "Không ghi âm được (micro đang bận?)", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, tr("Không ghi âm được (micro đang bận?)", "Can't record (microphone busy?)"), Toast.LENGTH_SHORT).show()
             stopSelfClean()
             return
         }
@@ -119,7 +119,7 @@ class RecorderService : Service() {
             if (save && ok) {
                 val repo = Repo.get(this)
                 val now = System.currentTimeMillis()
-                val name = "Ghi âm " + SimpleDateFormat("dd/MM HH:mm", Locale.getDefault()).format(Date(now))
+                val name = tr("Ghi âm ", "Recording ") + SimpleDateFormat("dd/MM HH:mm", Locale.getDefault()).format(Date(now))
                 val real = Media.durationMs(f.absolutePath).toLong()
                 repo.upsertRecording(
                     Recording(
@@ -127,7 +127,7 @@ class RecorderService : Service() {
                         if (real > 0) real else duration, category = category,
                     ),
                 )
-                Toast.makeText(this, "Đã lưu \"$name\"", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, tr("Đã lưu \"$name\"", "Saved \"$name\""), Toast.LENGTH_SHORT).show()
             } else {
                 f.delete()
             }
@@ -150,7 +150,7 @@ class RecorderService : Service() {
     private fun startInForeground() {
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
-            NotificationChannel(CH, "Đang ghi âm", NotificationManager.IMPORTANCE_LOW),
+            NotificationChannel(CH, tr("Đang ghi âm", "Recording"), NotificationManager.IMPORTANCE_LOW),
         )
         ServiceCompat.startForeground(
             this, NOTIF_ID, buildNotification(),
@@ -175,17 +175,17 @@ class RecorderService : Service() {
         val b = NotificationCompat.Builder(this, CH)
             .setSmallIcon(R.drawable.ic_notify)
             .setColor(0xFFE53935.toInt())
-            .setContentTitle(if (paused) "Đã tạm dừng ghi âm" else "● Đang ghi âm")
+            .setContentTitle(if (paused) tr("Đã tạm dừng ghi âm", "Recording paused") else tr("● Đang ghi âm", "● Recording"))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(open)
-            .addAction(0, if (paused) "Tiếp tục" else "Tạm dừng", actionPi(if (paused) ACT_RESUME else ACT_PAUSE))
-            .addAction(0, "Dừng & lưu", actionPi(ACT_STOP))
+            .addAction(0, if (paused) tr("Tiếp tục", "Resume") else tr("Tạm dừng", "Pause"), actionPi(if (paused) ACT_RESUME else ACT_PAUSE))
+            .addAction(0, tr("Dừng & lưu", "Stop & save"), actionPi(ACT_STOP))
         if (!paused) {
             // Đồng hồ đếm giờ tự chạy trên thông báo
             b.setUsesChronometer(true).setWhen(System.currentTimeMillis() - s.elapsed())
         } else {
-            b.setContentText("Đã ghi ${mmss(s.elapsed())}")
+            b.setContentText(tr("Đã ghi ", "Recorded ") + mmss(s.elapsed()))
         }
         return b.build()
     }

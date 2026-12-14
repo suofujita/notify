@@ -61,10 +61,10 @@ object ScheduleNotifier {
                         key = "class|${s.key}|${s.startMin}",
                         title = "📚 ${s.course.title} · ${hhmm(s.startMin)}",
                         text = listOfNotNull(
-                            if (p.classBeforeMin == 0) "Vào học ngay bây giờ" else "Còn ${p.classBeforeMin} phút",
+                            if (p.classBeforeMin == 0) tr("Vào học ngay bây giờ", "Class starts now") else tr("Còn ${p.classBeforeMin} phút", "In ${p.classBeforeMin} min"),
                             s.room.takeIf { it.isNotEmpty() }?.let { "📍 $it" },
                             s.periods.takeIf { it.isNotEmpty() },
-                            "Tuần ${s.week}",
+                            tr("Tuần ${s.week}", "Week ${s.week}"),
                             s.changeNote.takeIf { it.isNotEmpty() }?.let { "🔁 $it" },
                         ).joinToString(" · "),
                         exam = false,
@@ -87,15 +87,15 @@ object ScheduleNotifier {
                     SchedReminder(
                         at = eve,
                         key = "digest|$day",
-                        title = if (list.isEmpty()) "📚 Mai (${weekdayDay(day)}) không có buổi học"
-                        else "📚 Mai (${weekdayDay(day)}) học ${list.size} buổi",
+                        title = if (list.isEmpty()) tr("📚 Mai (${weekdayDay(day)}) không có buổi học", "📚 No classes tomorrow (${weekdayDay(day)})")
+                        else tr("📚 Mai (${weekdayDay(day)}) học ${list.size} buổi", "📚 Tomorrow (${weekdayDay(day)}): ${list.size} classes"),
                         text = (
                             list.map {
                                 "${it.timeText} · ${it.course.title}" +
                                     (if (it.room.isNotEmpty()) " · ${it.room}" else "") +
                                     (if (it.changeNote.isNotEmpty()) " (🔁 ${it.changeNote})" else "")
                             } + moved.map { (c, ch) ->
-                                "🚫 ${c.title}: " + (ch.toDay?.let { "chuyển sang ${dayShort(it)}" } ?: "nghỉ")
+                                "🚫 ${c.title}: " + (ch.toDay?.let { tr("chuyển sang ${dayShort(it)}", "moved to ${dayShort(it)}") } ?: tr("nghỉ", "cancelled"))
                             }
                             ).joinToString("\n"),
                         exam = false,
@@ -115,7 +115,7 @@ object ScheduleNotifier {
                     SchedReminder(
                         at = dayStart - p.examDaysBefore * 86_400_000L + EXAM_EVENING_MIN * 60_000L,
                         key = "examD|${e.key}",
-                        title = "📝 Còn ${p.examDaysBefore} ngày: thi ${e.name}",
+                        title = tr("📝 Còn ${p.examDaysBefore} ngày: thi ${e.name}", "📝 ${p.examDaysBefore} days to exam: ${e.name}"),
                         text = "${weekdayDay(e.day)} · $where",
                         exam = true,
                         start = start,
@@ -127,8 +127,8 @@ object ScheduleNotifier {
                     SchedReminder(
                         at = dayStart - 86_400_000L + EXAM_EVENING_MIN * 60_000L,
                         key = "examE|${e.key}",
-                        title = "📝 Mai thi ${e.name}",
-                        text = "${weekdayDay(e.day)} · $where\nNhớ mang thẻ sinh viên, đi sớm 15 phút.",
+                        title = tr("📝 Mai thi ${e.name}", "📝 Exam tomorrow: ${e.name}"),
+                        text = "${weekdayDay(e.day)} · $where\n" + tr("Nhớ mang thẻ sinh viên, đi sớm 15 phút.", "Bring your student ID, arrive 15 min early."),
                         exam = true,
                         start = start,
                     ),
@@ -139,8 +139,8 @@ object ScheduleNotifier {
                     SchedReminder(
                         at = start - p.examBeforeMin * 60_000L,
                         key = "examS|${e.key}",
-                        title = "📝 Thi ${e.name} lúc ${hhmm(e.startMin)}",
-                        text = "Còn ${p.examBeforeMin} phút · $where",
+                        title = tr("📝 Thi ${e.name} lúc ${hhmm(e.startMin)}", "📝 Exam ${e.name} at ${hhmm(e.startMin)}"),
+                        text = tr("Còn ${p.examBeforeMin} phút", "In ${p.examBeforeMin} min") + " · $where",
                         exam = true,
                         start = start,
                     ),
@@ -181,7 +181,7 @@ object ScheduleNotifier {
     /** "T4 06/01" */
     fun weekdayDay(day: String): String {
         val wd = java.time.LocalDate.parse(day).dayOfWeek.value // 1 = thứ 2
-        return (if (wd == 7) "CN" else "T${wd + 1}") + " " + dayShort(day)
+        return (if (Lang.isEn) listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")[wd - 1] else if (wd == 7) "CN" else "T${wd + 1}") + " " + dayShort(day)
     }
 }
 

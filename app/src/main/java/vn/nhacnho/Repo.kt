@@ -36,6 +36,23 @@ class Repo private constructor(context: Context) {
     private val _courses = MutableStateFlow(loadList("courses") { Course.fromJson(it) })
     val courses: StateFlow<List<Course>> = _courses
 
+    private val _wishes = MutableStateFlow(loadList("wishes") { Wish.fromJson(it) })
+    val wishes: StateFlow<List<Wish>> = _wishes
+
+    fun upsertWish(w: Wish) {
+        val list = _wishes.value
+        val idx = list.indexOfFirst { it.id == w.id }
+        val next = if (idx >= 0) list.toMutableList().also { it[idx] = w } else list + w
+        _wishes.value = next
+        saveList("wishes", next.map { it.toJson() })
+    }
+
+    fun deleteWish(id: Int) {
+        val next = _wishes.value.filter { it.id != id }
+        _wishes.value = next
+        saveList("wishes", next.map { it.toJson() })
+    }
+
     private val _drlEvents = MutableStateFlow(loadList("drl_events") { DrlEvent.fromJson(it) })
     val drlEvents: StateFlow<List<DrlEvent>> = _drlEvents
 
@@ -285,7 +302,10 @@ class Repo private constructor(context: Context) {
         private var instance: Repo? = null
 
         fun get(context: Context): Repo = instance ?: synchronized(this) {
-            instance ?: Repo(context.applicationContext).also { instance = it }
+            instance ?: Repo(context.applicationContext).also {
+                Lang.init(context)
+                instance = it
+            }
         }
     }
 }

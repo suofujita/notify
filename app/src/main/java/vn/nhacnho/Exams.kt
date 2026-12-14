@@ -20,7 +20,7 @@ data class Exam(
     val examCode: String,      // mã lớp thi
 ) {
     val startMin: Int get() = KIP_START[kip] ?: -1
-    val timeText: String get() = "Kíp $kipLabel · ${hhmm(startMin)}"
+    val timeText: String get() = tr("Kíp", "Slot") + " $kipLabel · ${hhmm(startMin)}"
 
     /** Thời điểm bắt đầu thi (theo giờ máy). */
     val startMillis: Long get() = dayToMillis(day) + startMin.coerceAtLeast(0) * 60_000L
@@ -43,8 +43,8 @@ data class ExamEntry(
 
     /** "Nhóm 1: D3-301 (mã 210545) · Nhóm 2: ..." hoặc "mã 210482". */
     val detail: String
-        get() = if (rows.size == 1) rows[0].examCode.takeIf { it.isNotEmpty() }?.let { "mã lớp thi $it" }.orEmpty()
-        else rows.sortedBy { it.examCode }.joinToString(" · ") { "${it.group.ifEmpty { "Mã" }}: ${it.room} (mã ${it.examCode})" }
+        get() = if (rows.size == 1) rows[0].examCode.takeIf { it.isNotEmpty() }?.let { tr("mã lớp thi $it", "exam code $it") }.orEmpty()
+        else rows.sortedBy { it.examCode }.joinToString(" · ") { "${it.group.ifEmpty { tr("Mã", "Code") }.replace("Nhóm", tr("Nhóm", "Group"))}: ${it.room} (" + tr("mã", "code") + " ${it.examCode})" }
 
     /** Khoá ổn định để làm id thông báo. */
     val key: String get() = "$classCode|$day|$kip"

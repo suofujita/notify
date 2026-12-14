@@ -23,6 +23,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.input.pointer.pointerInput
+import vn.nhacnho.tr
 import vn.nhacnho.R
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -78,6 +79,12 @@ import vn.nhacnho.dayKey
 import vn.nhacnho.vnd
 import java.util.Calendar
 
+private val MEOWS_EN = listOf(
+    "Meow~ 🐾", "Meooow!", "You got this today!", "Feed me 🐟",
+    "Had some water?", "Studied yet?", "Write it down 📒", "Purrr… 😽",
+    "Don't overspend 💸", "Sleep early!",
+)
+
 private val MEOWS = listOf(
     "Meo~ 🐾", "Meooo!", "Hôm nay cố lên nha!", "Cho tui ăn đi 🐟",
     "Uống nước chưa đó?", "Học bài chưa?", "Nhớ ghi chú lại nha 📒", "Purrr… 😽",
@@ -116,11 +123,11 @@ fun HomeScreen(onOpen: (Section) -> Unit) {
     val today = dayKey(now)
     val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
     val greeting = when (hour) {
-        in 5..10 -> "Chào buổi sáng ☀️"
-        in 11..13 -> "Chào buổi trưa 🍚"
-        in 14..17 -> "Chào buổi chiều 🌤"
-        in 18..22 -> "Chào buổi tối 🌙"
-        else -> "Khuya rồi, ngủ đi 😴"
+        in 5..10 -> tr("Chào buổi sáng ☀️", "Good morning ☀️")
+        in 11..13 -> tr("Chào buổi trưa 🍚", "Good noon 🍚")
+        in 14..17 -> tr("Chào buổi chiều 🌤", "Good afternoon 🌤")
+        in 18..22 -> tr("Chào buổi tối 🌙", "Good evening 🌙")
+        else -> tr("Khuya rồi, ngủ đi 😴", "It's late, go to sleep 😴")
     }
 
     // Tóm tắt
@@ -138,8 +145,13 @@ fun HomeScreen(onOpen: (Section) -> Unit) {
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(greeting, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-        Text(fmtDate(now), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(greeting, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                Text(fmtDate(now), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            SectionIcon(Section.HOME, 56.dp)
+        }
 
         // ---- Mèo ----
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -148,22 +160,22 @@ fun HomeScreen(onOpen: (Section) -> Unit) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
             TextButton(onClick = {
                 photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-            }) { Text("📷 Dùng ảnh mèo nhà mình") }
+            }) { Text(tr("📷 Dùng ảnh mèo nhà mình", "📷 Use my cat's photo")) }
             if (catPhoto.isNotEmpty()) {
                 TextButton(onClick = {
                     Media.delete(listOf(catPhoto))
                     catPhoto = ""
                     prefs(ctx).edit().remove("cat_photo").apply()
-                }) { Text("↺ Mèo vẽ") }
+                }) { Text(tr("↺ Mèo vẽ", "↺ Drawn cat")) }
             }
         }
 
         // ---- Hôm nay học gì ----
         val classes = tkb.parsed.sessionsOn(today, tkb.week1)
         if (!tkb.parsed.isEmpty) {
-            SummaryCard("📚 Hôm nay học · Tuần ${vn.nhacnho.weekOf(today, tkb.week1)}", onClick = { onOpen(Section.CLASSES) }) {
+            SummaryCard(tr("📚 Hôm nay học · Tuần ", "📚 Classes today · Week ") + vn.nhacnho.weekOf(today, tkb.week1), onClick = { onOpen(Section.CLASSES) }) {
                 if (classes.isEmpty()) {
-                    Text("Hôm nay không có buổi học nào", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(tr("Hôm nay không có buổi học nào", "No classes today"), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 classes.forEach { s ->
                     val mark = attendText(att[s.key])
@@ -173,7 +185,7 @@ fun HomeScreen(onOpen: (Section) -> Unit) {
                     )
                 }
                 if (classes.isNotEmpty() && classes.any { (att[it.key]?.status ?: 0) == 0 }) {
-                    Text("Chạm để điểm danh", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    Text(tr("Chạm để điểm danh", "Tap to mark attendance"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                 }
             }
         }
@@ -185,7 +197,7 @@ fun HomeScreen(onOpen: (Section) -> Unit) {
             }
         }
         if (soonExams.isNotEmpty()) {
-            SummaryCard("📝 Sắp thi", onClick = { onOpen(Section.CLASSES) }) {
+            SummaryCard(tr("📝 Sắp thi", "📝 Upcoming exams"), onClick = { onOpen(Section.EXAMS) }) {
                 soonExams.forEach { e ->
                     Text(
                         "${vn.nhacnho.ScheduleNotifier.weekdayDay(e.day)} ${e.timeText} · ${e.name} · ${e.rooms}  (${examCountdown(e, now)})",
@@ -195,28 +207,28 @@ fun HomeScreen(onOpen: (Section) -> Unit) {
         }
 
         // ---- Tóm tắt hôm nay ----
-        SummaryCard("⏰ Sắp tới", onClick = { onOpen(Section.REMINDER) }) {
+        SummaryCard(tr("⏰ Sắp tới", "⏰ Coming up"), onClick = { onOpen(Section.REMINDER) }) {
             if (upcoming.isEmpty()) {
-                Text("Không có nhắc nhở/sự kiện nào sắp tới", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(tr("Không có nhắc nhở/sự kiện nào sắp tới", "No upcoming reminders/events"), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             upcoming.forEach {
                 Text("${if (it.type == ItemType.EVENT) "📅" else "🔔"} ${fmtTime(it.timeMillis)} ${shortDay(it.timeMillis, now)} · ${it.title}")
             }
-            nextAlarm?.let { Text("⏰ Báo thức " + "%02d:%02d".format(it.hour, it.minute) + " · " + it.title) }
+            nextAlarm?.let { Text(tr("⏰ Báo thức ", "⏰ Alarm ") + "%02d:%02d".format(it.hour, it.minute) + " · " + it.title) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            MiniCard("✅ Việc còn lại", "$todo", Modifier.weight(1f)) { onOpen(Section.TASKS) }
-            MiniCard("💸 Chi hôm nay", vnd(spentToday), Modifier.weight(1f)) { onOpen(Section.EXPENSES) }
+            MiniCard(tr("✅ Việc còn lại", "✅ Tasks left"), "$todo", Modifier.weight(1f)) { onOpen(Section.TASKS) }
+            MiniCard(tr("💸 Chi hôm nay", "💸 Spent today"), vnd(spentToday), Modifier.weight(1f)) { onOpen(Section.EXPENSES) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            MiniCard("📒 Ghi chú hôm nay", "$notesToday", Modifier.weight(1f)) { onOpen(Section.NOTES) }
-            MiniCard("🎙 Bản ghi âm", "$recCount", Modifier.weight(1f)) { onOpen(Section.RECORDER) }
+            MiniCard(tr("📒 Ghi chú hôm nay", "📒 Notes today"), "$notesToday", Modifier.weight(1f)) { onOpen(Section.NOTES) }
+            MiniCard(tr("🎙 Bản ghi âm", "🎙 Recordings"), "$recCount", Modifier.weight(1f)) { onOpen(Section.RECORDER) }
         }
         courses.filter { !it.inTrash }.takeIf { it.isNotEmpty() }?.let { cs ->
             val lastTerm = cs.maxBy { it.term.padStart(10, '0') }.term
             val gpa = vn.nhacnho.termGpa(cs.filter { it.term == lastTerm })
             val cpaV = vn.nhacnho.cpa(cs)
-            SummaryCard("🎓 Kết quả học tập", onClick = { onOpen(Section.STUDY) }) {
+            SummaryCard(tr("🎓 Kết quả học tập", "🎓 Grades"), onClick = { onOpen(Section.STUDY) }) {
                 Text(
                     "GPA $lastTerm: " + (gpa?.let { String.format(java.util.Locale.US, "%.2f", it) } ?: "—") +
                         " · CPA: " + (cpaV?.let { String.format(java.util.Locale.US, "%.2f", it) } ?: "—"),
@@ -226,17 +238,17 @@ fun HomeScreen(onOpen: (Section) -> Unit) {
                 pending.take(3).forEach { c ->
                     val n = c.neededFinal()!!
                     Text(
-                        if (n > 10) "• ${c.name}: khó đạt ${c.target}" else "• ${c.name}: cần CK ≥ ${vn.nhacnho.fmtScore(n)} để đạt ${c.target}",
+                        if (n > 10) tr("• ${c.name}: khó đạt ${c.target}", "• ${c.name}: ${c.target} is out of reach") else tr("• ${c.name}: cần CK ≥ ${vn.nhacnho.fmtScore(n)} để đạt ${c.target}", "• ${c.name}: need final ≥ ${vn.nhacnho.fmtScore(n)} for ${c.target}"),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
         }
         drl.filter { !it.inTrash }.maxByOrNull { it.name.padStart(10, '0') }?.let { t ->
-            SummaryCard("🏅 Điểm rèn luyện kỳ ${t.name}", onClick = { onOpen(Section.DRL) }) {
+            SummaryCard(tr("🏅 Điểm rèn luyện kỳ ${t.name}", "🏅 Conduct score ${t.name}"), onClick = { onOpen(Section.DRL) }) {
                 Text("${t.total}/100 · ${vn.nhacnho.drlRank(t.total)}", style = MaterialTheme.typography.titleLarge)
                 val gap = t.target - t.total
-                if (gap > 0) Text("Còn thiếu $gap điểm để đạt mục tiêu ${t.target}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (gap > 0) Text(tr("Còn thiếu $gap điểm để đạt mục tiêu ${t.target}", "$gap points short of your ${t.target} goal"), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -246,8 +258,8 @@ private fun shortDay(ms: Long, now: Long): String {
     val d = dayKey(ms)
     val c = Calendar.getInstance().apply { timeInMillis = now; add(Calendar.DAY_OF_YEAR, 1) }
     return when (d) {
-        dayKey(now) -> "hôm nay"
-        dayKey(c.timeInMillis) -> "mai"
+        dayKey(now) -> tr("hôm nay", "today")
+        dayKey(c.timeInMillis) -> tr("mai", "tmrw")
         else -> fmtDate(ms).substringAfter(", ").substring(0, 5)
     }
 }
@@ -325,25 +337,29 @@ private fun CatSoundDialog(current: List<String>, onDismiss: () -> Unit, onChang
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("🐾 Tiếng mèo nhà mình") },
+        title = { Text(tr("🐾 Tiếng mèo nhà mình", "🐾 My cat's sounds")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    "Ghi tiếng các bé ở mục 🎙 Ghi âm (mỗi đoạn vài giây là đẹp), rồi chọn ở đây. " +
-                        "Chạm mèo trên trang chủ sẽ phát ngẫu nhiên các tiếng đã chọn.",
+                    tr(
+                        "Ghi tiếng các bé ở mục 🎙 Ghi âm (mỗi đoạn vài giây là đẹp), rồi chọn ở đây. " +
+                            "Chạm mèo trên trang chủ sẽ phát ngẫu nhiên các tiếng đã chọn.",
+                        "Record your cats in 🎙 Recorder (a few seconds each), then pick them here. " +
+                            "Tapping the cat on Home plays a random one.",
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                 )
-                Text("Đang dùng (${list.size})", style = MaterialTheme.typography.labelLarge)
-                if (list.isEmpty()) Text("Chưa có – đang dùng tiếng mặc định", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(tr("Đang dùng (${list.size})", "In use (${list.size})"), style = MaterialTheme.typography.labelLarge)
+                if (list.isEmpty()) Text(tr("Chưa có – đang dùng tiếng mặc định", "None – using default sounds"), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 list.forEachIndexed { i, path ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Tiếng ${i + 1}", Modifier.width(64.dp))
+                        Text(tr("Tiếng ${i + 1}", "Sound ${i + 1}"), Modifier.width(64.dp))
                         Box(Modifier.weight(1f)) { AudioPlayerRow(path, onDelete = { list = list - path }) }
                     }
                 }
                 val unused = recs.filter { !it.inTrash }.sortedByDescending { it.createdAt }.take(10)
                 if (unused.isNotEmpty()) {
-                    Text("Lấy từ bản ghi âm", style = MaterialTheme.typography.labelLarge)
+                    Text(tr("Lấy từ bản ghi âm", "From recordings"), style = MaterialTheme.typography.labelLarge)
                     unused.forEach { r ->
                         TextButton(onClick = {
                             // chép ra file riêng để xoá bản ghi gốc vẫn không mất tiếng mèo
@@ -356,7 +372,7 @@ private fun CatSoundDialog(current: List<String>, onDismiss: () -> Unit, onChang
                     }
                 }
                 OutlinedButton(onClick = { picker.launch(arrayOf("audio/*")) }, modifier = Modifier.fillMaxWidth()) {
-                    Text("📁 Chọn file âm thanh khác")
+                    Text(tr("📁 Chọn file âm thanh khác", "📁 Pick another audio file"))
                 }
             }
         },
@@ -364,13 +380,13 @@ private fun CatSoundDialog(current: List<String>, onDismiss: () -> Unit, onChang
             TextButton(onClick = {
                 Media.delete(current - list.toSet())
                 onChange(list)
-            }) { Text("Lưu") }
+            }) { Text(tr("Lưu", "Save")) }
         },
         dismissButton = {
             TextButton(onClick = {
                 Media.delete(list - current.toSet())
                 onDismiss()
-            }) { Text("Huỷ") }
+            }) { Text(tr("Huỷ", "Cancel")) }
         },
     )
 }
@@ -399,7 +415,7 @@ private fun Cat(photoPath: String) {
     }
 
     fun react(purring: Boolean) {
-        bubble = if (purring) "Purrr… rừ rừ 😽" else MEOWS.random()
+        bubble = if (purring) tr("Purrr… rừ rừ 😽", "Purrr… 😽") else (if (vn.nhacnho.Lang.isEn) MEOWS_EN else MEOWS).random()
         tapCount++
         if (soundOn) if (purring) sounds.purr() else sounds.meow()
         scope.launch {
@@ -437,13 +453,13 @@ private fun Cat(photoPath: String) {
                 prefs(ctx).edit().putBoolean("cat_sound", soundOn).apply()
             }) {
                 Text(
-                    if (soundOn) "🔊 Chạm: meo · giữ: rừ rừ" else "🔇 Đã tắt tiếng",
+                    if (soundOn) tr("🔊 Chạm: meo · giữ: rừ rừ", "🔊 Tap: meow · hold: purr") else tr("🔇 Đã tắt tiếng", "🔇 Muted"),
                     style = MaterialTheme.typography.labelMedium,
                 )
             }
             TextButton(onClick = { choosing = true }) {
                 Text(
-                    if (custom.isEmpty()) "🐾 Dùng tiếng mèo nhà mình" else "🐾 Tiếng mèo nhà mình (${custom.size})",
+                    if (custom.isEmpty()) tr("🐾 Dùng tiếng mèo nhà mình", "🐾 Use my cat's sounds") else tr("🐾 Tiếng mèo nhà mình (${custom.size})", "🐾 My cat's sounds (${custom.size})"),
                     style = MaterialTheme.typography.labelMedium,
                 )
             }

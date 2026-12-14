@@ -120,7 +120,7 @@ object Media {
         try {
             ctx.startActivity(intent)
         } catch (e: ActivityNotFoundException) {
-            Toast.makeText(ctx, "Không có app nào mở được file này", Toast.LENGTH_SHORT).show()
+            Toast.makeText(ctx, tr("Không có app nào mở được file này", "No app can open this file"), Toast.LENGTH_SHORT).show()
         }
     }
 

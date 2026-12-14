@@ -133,12 +133,12 @@ val DRL_DEFAULT_ITEMS: List<DrlItem> = DRL_TEMPLATE.flatMap { s ->
 
 /** Xếp loại rèn luyện theo thang 100. */
 fun drlRank(total: Int): String = when {
-    total >= 90 -> "Xuất sắc"
-    total >= 80 -> "Tốt"
-    total >= 65 -> "Khá"
-    total >= 50 -> "Trung bình"
-    total >= 35 -> "Yếu"
-    else -> "Kém"
+    total >= 90 -> tr("Xuất sắc", "Excellent")
+    total >= 80 -> tr("Tốt", "Very good")
+    total >= 65 -> tr("Khá", "Good")
+    total >= 50 -> tr("Trung bình", "Average")
+    total >= 35 -> tr("Yếu", "Weak")
+    else -> tr("Kém", "Poor")
 }
 
 /** Minh chứng cho một mục: mô tả + ảnh + file. */

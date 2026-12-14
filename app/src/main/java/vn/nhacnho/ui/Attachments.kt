@@ -47,6 +47,7 @@ import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import vn.nhacnho.tr
 import vn.nhacnho.Media
 import vn.nhacnho.mmss
 
@@ -172,7 +173,7 @@ fun AudioPlayerRow(path: String, onDelete: (() -> Unit)? = null) {
                     player = null
                     playing = false
                     onDelete()
-                }) { Icon(Icons.Default.Delete, contentDescription = "Xoá ghi âm") }
+                }) { Icon(Icons.Default.Delete, contentDescription = tr("Xoá ghi âm", "Delete recording")) }
             }
         }
     }

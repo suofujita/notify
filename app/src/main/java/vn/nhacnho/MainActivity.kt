@@ -18,6 +18,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Lang.init(this)
         Notifications.createChannels(this)
         ItemManager.rescheduleAll(this)
         ItemManager.purgeOldTrash(this)
@@ -39,7 +40,7 @@ class MainActivity : ComponentActivity() {
         openId.intValue = targetOf(intent)
     }
 
-    /** -2 = mở tab Ghi âm, -3 / -4 = mở Lịch học / Lịch thi, > 0 = mở chi tiết mục, -1 = không làm gì. */
+    /** -2 = mở tab Ghi âm, -3 / -4 = mở Lịch học / Lịch thi (mục riêng), > 0 = mở chi tiết mục, -1 = không làm gì. */
     private fun targetOf(intent: Intent): Int = when {
         intent.getBooleanExtra(EXTRA_OPEN_RECORDER, false) -> -2
         intent.hasExtra(EXTRA_OPEN_CLASSES) -> if (intent.getIntExtra(EXTRA_OPEN_CLASSES, 0) == 1) -4 else -3
