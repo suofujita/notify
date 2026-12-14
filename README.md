@@ -20,7 +20,7 @@ Mở menu **☰** ở góc trái để chuyển giữa các mục:
 | 🎓 Kết quả học tập | Hai tab. **📋 Điểm chính thức**: QT, CK, điểm học phần, **điểm chữ**, hệ 4, GPA thực tế, CPA, tín chỉ tích lũy, biểu đồ GPA. **🎯 Mục tiêu**: QT mục tiêu, CK mục tiêu, điểm chữ mục tiêu (tự quy đổi từ QT/CK mục tiêu nếu không chọn), **GPA dự kiến của kỳ**, và điểm cuối kỳ cần đạt dựa trên điểm QT chính thức. Theo Quy chế đào tạo ĐHBK Hà Nội 2023 |
 | 🏅 Điểm rèn luyện | Hai tab. **📋 Bảng điểm**: khung iCTSV cố định (5 phần, tổng 100), luôn hiện đủ, mục đạt có ✅, sửa điểm và minh chứng, xoá minh chứng, xếp loại, mục tiêu, biểu đồ. **📅 Sự kiện ĐRL**: hoạt động sắp tham gia (tên, tiêu chí, số điểm, địa điểm, giờ, thứ), **nhắc trước giờ**; tích "đã tham gia" là tự cộng điểm và ghi minh chứng vào tiêu chí. Có **thời gian kết thúc** (hạn nộp minh chứng): app **nhắc trước khi hết hạn** để bổ sung minh chứng, sự kiện sắp hết hạn hiện đỏ ở đầu danh sách; tích "đã nộp minh chứng" để tắt nhắc |
 | 🎙 Ghi âm | Máy ghi âm riêng: vẫn ghi khi tắt màn hình, tạm dừng/tiếp tục; nghe lại có tua và đổi tốc độ 1x/1.5x/2x; đổi tên, chia sẻ, **lưu theo phân loại** |
-| 🧮 Máy tính | + − × ÷ % ±, tính đúng thứ tự ưu tiên |
+| 🧮 Máy tính | Máy tính khoa học: phân số đúng (1/3 + 1/6 = 1/2), sin/cos/tan và hàm ngược, DEG/RAD và đổi độ ⇄ radian, số phức (a + bi, dạng cực), √, ln, log, n!; tab vẽ đồ thị tối đa 3 hàm y = f(x) và tab vẽ đường Lissajous |
 | 🗑 Thùng rác | Mọi thứ bị xoá đều vào đây (bấm "Hoàn tác" ngay sau khi xoá cũng được). Có thể khôi phục hoặc xoá vĩnh viễn; tự dọn sau 30 ngày |
 
 ## Công nghệ
@@ -81,6 +81,7 @@ app/src/main/java/vn/nhacnho/
 ├── Timetable.kt      # đọc thời khoá biểu (TimetableSeed.kt = kỳ 20261), Attendance.kt = điểm danh
 ├── Drl.kt / Study.kt # khung ĐRL + sự kiện ĐRL; công thức điểm học tập
 ├── Exams.kt           # đọc lịch thi toàn trường, lọc theo TKB; lịch thi 20261 nạp sẵn
+├── SciCalc.kt         # máy tính khoa học: phân số đúng, số phức, lượng giác, hàm cho đồ thị
 ├── ScheduleNotifier.kt # nhắc lịch học / lịch thi (một báo thức cho lần nhắc gần nhất, nhắc bù)
 ├── Notifications.kt   # kênh thông báo, thông báo nhắc / báo thức / lịch học / lịch thi
 ├── Receivers.kt       # AlarmReceiver (tới giờ), ActionReceiver (Tắt/Báo lại), BootReceiver
@@ -99,7 +100,8 @@ app/src/main/java/vn/nhacnho/
     ├── EditDialog.kt  # hộp thoại thêm/sửa (+ ghi âm, chọn ảnh)
     ├── DetailDialog.kt # xem lại: ảnh, nghe ghi âm, ghi chú
     ├── Attachments.kt # ảnh từ file, xem ảnh toàn màn hình, thanh phát ghi âm (1x/1.5x/2x)
-    ├── Calculator.kt  # máy tính + bộ phân tích biểu thức
+    ├── Calculator.kt  # màn máy tính khoa học (bàn phím, hiển thị)
+    ├── GraphScreen.kt # vẽ đồ thị hàm số + đường Lissajous
     └── Theme.kt
 ```
 
