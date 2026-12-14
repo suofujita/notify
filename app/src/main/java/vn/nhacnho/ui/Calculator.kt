@@ -1,5 +1,6 @@
 package vn.nhacnho.ui
 
+import vn.nhacnho.tr
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -88,7 +89,7 @@ fun CalculatorScreen() {
         )
         Text(
             when {
-                error -> "Biểu thức chưa đúng"
+                error -> tr("Biểu thức chưa đúng", "Invalid expression")
                 preview != null && !justEvaluated && preview != expr -> "= $preview"
                 else -> ""
             },

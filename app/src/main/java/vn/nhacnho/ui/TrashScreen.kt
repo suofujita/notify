@@ -32,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import vn.nhacnho.tr
 import vn.nhacnho.ItemManager
 import vn.nhacnho.Repo
 import vn.nhacnho.TRASH_DAYS
@@ -71,31 +72,31 @@ fun TrashScreen() {
                 { ItemManager.restore(ctx, x) }, { ItemManager.deleteForever(ctx, x) }))
         }
         recs.filter { it.inTrash }.forEach { x ->
-            add(TrashEntry("r${x.id}", "Ghi âm", x.name, x.deletedAt,
+            add(TrashEntry("r${x.id}", tr("Ghi âm", "Recording"), x.name, x.deletedAt,
                 { ItemManager.restore(ctx, x) }, { ItemManager.deleteForever(ctx, x) }))
         }
         tasks.filter { it.inTrash }.forEach { x ->
-            add(TrashEntry("t${x.id}", "Việc cần làm", x.title, x.deletedAt,
+            add(TrashEntry("t${x.id}", tr("Việc cần làm", "Task"), x.title, x.deletedAt,
                 { ItemManager.restore(ctx, x) }, { ItemManager.deleteForever(ctx, x) }))
         }
         notes.filter { it.inTrash }.forEach { x ->
-            add(TrashEntry("n${x.id}", "Ghi chú ngày", x.text.ifBlank { "(ghi chú ảnh/file)" }, x.deletedAt,
+            add(TrashEntry("n${x.id}", tr("Ghi chú ngày", "Daily note"), x.text.ifBlank { tr("(ghi chú ảnh/file)", "(image/file note)") }, x.deletedAt,
                 { ItemManager.restore(ctx, x) }, { ItemManager.deleteForever(ctx, x) }))
         }
         expenses.filter { it.inTrash }.forEach { x ->
-            add(TrashEntry("e${x.id}", "Chi tiêu", "${x.category} · ${vnd(x.amount)}", x.deletedAt,
+            add(TrashEntry("e${x.id}", tr("Chi tiêu", "Expense"), "${vn.nhacnho.categoryLabel(x.category)} · ${vnd(x.amount)}", x.deletedAt,
                 { ItemManager.restore(ctx, x) }, { ItemManager.deleteForever(ctx, x) }))
         }
         drl.filter { it.inTrash }.forEach { x ->
-            add(TrashEntry("d${x.id}", "Điểm rèn luyện", "Kỳ ${x.name} · ${x.total} điểm", x.deletedAt,
+            add(TrashEntry("d${x.id}", tr("Điểm rèn luyện", "Conduct score"), tr("Kỳ ${x.name} · ${x.total} điểm", "Term ${x.name} · ${x.total} pts"), x.deletedAt,
                 { ItemManager.restore(ctx, x) }, { ItemManager.deleteForever(ctx, x) }))
         }
         courses.filter { it.inTrash }.forEach { x ->
-            add(TrashEntry("c${x.id}", "Môn học", "${x.name} (${x.term})", x.deletedAt,
+            add(TrashEntry("c${x.id}", tr("Môn học", "Course"), "${x.name} (${x.term})", x.deletedAt,
                 { ItemManager.restore(ctx, x) }, { ItemManager.deleteForever(ctx, x) }))
         }
         drlEvents.filter { it.inTrash }.forEach { x ->
-            add(TrashEntry("de${x.id}", "Sự kiện ĐRL", x.title, x.deletedAt,
+            add(TrashEntry("de${x.id}", tr("Sự kiện ĐRL", "Conduct event"), x.title, x.deletedAt,
                 { ItemManager.restore(ctx, x) }, { ItemManager.deleteForever(ctx, x) }))
         }
     }.sortedByDescending { it.deletedAt }
@@ -106,7 +107,7 @@ fun TrashScreen() {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                "Mục đã xoá được giữ $TRASH_DAYS ngày rồi tự xoá hẳn.",
+                tr("Mục đã xoá được giữ $TRASH_DAYS ngày rồi tự xoá hẳn.", "Deleted items are kept $TRASH_DAYS days, then removed for good."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
@@ -115,13 +116,13 @@ fun TrashScreen() {
                 TextButton(
                     onClick = { confirmEmpty = true },
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                ) { Text("Dọn sạch") }
+                ) { Text(tr("Dọn sạch", "Empty")) }
             }
         }
 
         if (entries.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("🗑 Thùng rác trống", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(tr("🗑 Thùng rác trống", "🗑 Trash is empty"), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         } else {
             LazyColumn(
@@ -135,17 +136,17 @@ fun TrashScreen() {
                             Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
                                 Text(e.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 Text(
-                                    "${e.kind} · xoá lúc ${fmtTime(e.deletedAt)} ${fmtDate(e.deletedAt)} · còn $daysLeft ngày",
+                                    "${e.kind} · " + tr("xoá lúc", "deleted") + " ${fmtTime(e.deletedAt)} ${fmtDate(e.deletedAt)} · " + tr("còn $daysLeft ngày", "$daysLeft days left"),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                             TextButton(onClick = {
                                 e.restore()
-                                Toast.makeText(ctx, "Đã khôi phục", Toast.LENGTH_SHORT).show()
-                            }) { Text("Khôi phục") }
+                                Toast.makeText(ctx, tr("Đã khôi phục", "Restored"), Toast.LENGTH_SHORT).show()
+                            }) { Text(tr("Khôi phục", "Restore")) }
                             IconButton(onClick = { confirmDelete = e }) {
-                                Icon(Icons.Default.Delete, contentDescription = "Xoá vĩnh viễn")
+                                Icon(Icons.Default.Delete, contentDescription = tr("Xoá vĩnh viễn", "Delete forever"))
                             }
                         }
                     }
@@ -157,23 +158,23 @@ fun TrashScreen() {
     confirmDelete?.let { e ->
         AlertDialog(
             onDismissRequest = { confirmDelete = null },
-            title = { Text("Xoá vĩnh viễn?") },
-            text = { Text("\"${e.title}\" và file đính kèm sẽ bị xoá hẳn, không khôi phục được.") },
+            title = { Text(tr("Xoá vĩnh viễn?", "Delete forever?")) },
+            text = { Text(tr("\"${e.title}\" và file đính kèm sẽ bị xoá hẳn, không khôi phục được.", "\"${e.title}\" and its attachments will be deleted for good.")) },
             confirmButton = {
-                TextButton(onClick = { e.deleteForever(); confirmDelete = null }) { Text("Xoá") }
+                TextButton(onClick = { e.deleteForever(); confirmDelete = null }) { Text(tr("Xoá", "Delete")) }
             },
-            dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("Huỷ") } },
+            dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text(tr("Huỷ", "Cancel")) } },
         )
     }
     if (confirmEmpty) {
         AlertDialog(
             onDismissRequest = { confirmEmpty = false },
-            title = { Text("Dọn sạch thùng rác?") },
-            text = { Text("Xoá vĩnh viễn ${entries.size} mục. Không khôi phục được.") },
+            title = { Text(tr("Dọn sạch thùng rác?", "Empty the trash?")) },
+            text = { Text(tr("Xoá vĩnh viễn ${entries.size} mục. Không khôi phục được.", "Permanently delete ${entries.size} items. This can't be undone.")) },
             confirmButton = {
-                TextButton(onClick = { ItemManager.emptyTrash(ctx); confirmEmpty = false }) { Text("Dọn sạch") }
+                TextButton(onClick = { ItemManager.emptyTrash(ctx); confirmEmpty = false }) { Text(tr("Dọn sạch", "Empty")) }
             },
-            dismissButton = { TextButton(onClick = { confirmEmpty = false }) { Text("Huỷ") } },
+            dismissButton = { TextButton(onClick = { confirmEmpty = false }) { Text(tr("Huỷ", "Cancel")) } },
         )
     }
 }

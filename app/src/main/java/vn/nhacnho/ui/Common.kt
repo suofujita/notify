@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import vn.nhacnho.tr
 import vn.nhacnho.Doc
 import vn.nhacnho.Media
 import vn.nhacnho.dayKey
@@ -52,6 +53,7 @@ import java.util.Calendar
 /** "Thứ 2" … "Thứ 7", "Chủ nhật". */
 fun weekdayVi(ms: Long): String {
     val d = Calendar.getInstance().apply { timeInMillis = ms }.get(Calendar.DAY_OF_WEEK)
+    if (vn.nhacnho.Lang.isEn) return listOf("Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday")[d - 1]
     return if (d == Calendar.SUNDAY) "Chủ nhật" else "Thứ $d"
 }
 
@@ -79,10 +81,10 @@ fun DayNavigator(day: String, onChange: (String) -> Unit) {
         ) {
             Text(fmtDate(ms), style = MaterialTheme.typography.titleMedium)
             if (day == today) {
-                Text("Hôm nay", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                Text(tr("Hôm nay", "Today"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
             } else {
                 Text(
-                    "Về hôm nay",
+                    tr("Về hôm nay", "Back to today"),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.clickable { onChange(today) },
@@ -101,12 +103,12 @@ fun CategoryFilterRow(categories: List<String>, selected: String?, onSelect: (St
         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        FilterChip(selected = selected == null, onClick = { onSelect(null) }, label = { Text("Tất cả") })
+        FilterChip(selected = selected == null, onClick = { onSelect(null) }, label = { Text(tr("Tất cả", "All")) })
         categories.forEach { c ->
             FilterChip(
                 selected = selected == c,
                 onClick = { onSelect(c) },
-                label = { Text(c.ifEmpty { "Chưa phân loại" }) },
+                label = { Text(c.ifEmpty { tr("Chưa phân loại", "Uncategorized") }) },
             )
         }
     }
@@ -120,7 +122,7 @@ fun CategoryField(value: String, onChange: (String) -> Unit, suggestions: List<S
         OutlinedTextField(
             value = value,
             onValueChange = onChange,
-            label = { Text("Phân loại (vd: Vi xử lý, RF…)") },
+            label = { Text(tr("Phân loại (vd: Vi xử lý, RF…)", "Category (e.g. Microprocessors, RF…)")) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
@@ -152,13 +154,13 @@ fun AttachmentsEditor(
 
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(6)) { uris ->
         val added = uris.mapNotNull { Media.importImage(ctx, it) }
-        if (added.size < uris.size) onError("Có ảnh không đọc được")
+        if (added.size < uris.size) onError(tr("Có ảnh không đọc được", "Some images couldn't be read"))
         onNewFiles(added)
         onImagesChange(images + added)
     }
     val docPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         val added = uris.mapNotNull { Media.importDoc(ctx, it) }
-        if (added.size < uris.size) onError("Có file không đọc được")
+        if (added.size < uris.size) onError(tr("Có file không đọc được", "Some files couldn't be read"))
         onNewFiles(added.map { it.path })
         onDocsChange(docs + added)
     }
@@ -225,7 +227,7 @@ fun DocList(docs: List<Doc>, onRemove: ((Doc) -> Unit)? = null) {
                         )
                     }
                     if (onRemove != null) {
-                        IconButton(onClick = { onRemove(d) }) { Icon(Icons.Default.Close, contentDescription = "Bỏ file") }
+                        IconButton(onClick = { onRemove(d) }) { Icon(Icons.Default.Close, contentDescription = tr("Bỏ file", "Remove file")) }
                     }
                 }
             }

@@ -44,7 +44,7 @@ class AlarmActivity : ComponentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         itemId = intent.getIntExtra(EXTRA_ID, -1)
-        val label = Repo.get(this).find(itemId)?.title ?: "Báo thức"
+        val label = Repo.get(this).find(itemId)?.title ?: tr("Báo thức", "Alarm")
         val now = Notifications.hm(System.currentTimeMillis())
 
         setContent {
@@ -62,12 +62,12 @@ class AlarmActivity : ComponentActivity() {
                         Button(
                             onClick = { dismiss() },
                             modifier = Modifier.fillMaxWidth().height(64.dp),
-                        ) { Text("Tắt", fontSize = 22.sp) }
+                        ) { Text(tr("Tắt", "Dismiss"), fontSize = 22.sp) }
                         Spacer(Modifier.height(16.dp))
                         OutlinedButton(
                             onClick = { snooze() },
                             modifier = Modifier.fillMaxWidth().height(56.dp),
-                        ) { Text("Báo lại sau $SNOOZE_MINUTES phút", fontSize = 18.sp) }
+                        ) { Text(tr("Báo lại sau $SNOOZE_MINUTES phút", "Snooze $SNOOZE_MINUTES min"), fontSize = 18.sp) }
                     }
                 }
             }
@@ -82,7 +82,7 @@ class AlarmActivity : ComponentActivity() {
     private fun snooze() {
         Notifications.cancel(this, itemId)
         AlarmScheduler.snooze(this, itemId)
-        Toast.makeText(this, "Báo lại sau $SNOOZE_MINUTES phút", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, tr("Báo lại sau $SNOOZE_MINUTES phút", "Snoozed for $SNOOZE_MINUTES min"), Toast.LENGTH_SHORT).show()
         finish()
     }
 }

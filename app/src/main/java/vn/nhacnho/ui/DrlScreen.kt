@@ -49,6 +49,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import vn.nhacnho.tr
 import vn.nhacnho.DRL_TEMPLATE
 import vn.nhacnho.DrlItem
 import vn.nhacnho.DrlEvent
@@ -82,7 +83,7 @@ fun DrlScreen(onDelete: (DrlTerm) -> Unit, onDeleteEvent: (DrlEvent) -> Unit) {
     var sub by rememberSaveable { mutableIntStateOf(0) }
     Column(Modifier.fillMaxSize()) {
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
-            listOf("📋 Bảng điểm", "📅 Sự kiện ĐRL").forEachIndexed { i, label ->
+            listOf(tr("📋 Bảng điểm", "📋 Scorecard"), tr("📅 Sự kiện ĐRL", "📅 Events")).forEachIndexed { i, label ->
                 SegmentedButton(
                     selected = sub == i,
                     onClick = { sub = i },
@@ -117,15 +118,15 @@ private fun DrlBoard(onDelete: (DrlTerm) -> Unit) {
                 FilterChip(
                     selected = t.id == term?.id,
                     onClick = { selectedId = t.id },
-                    label = { Text("${t.name} · ${t.total}đ") },
+                    label = { Text("${t.name} · ${t.total}" + tr("đ", " pts")) },
                 )
             }
-            AssistChip(onClick = { termDialog = DrlTerm(0, suggestNextTerm(terms)) }, label = { Text("＋ Kỳ mới") })
+            AssistChip(onClick = { termDialog = DrlTerm(0, suggestNextTerm(terms)) }, label = { Text(tr("＋ Kỳ mới", "＋ New term")) })
         }
 
         if (term == null) {
             Box(Modifier.fillMaxWidth().padding(48.dp), contentAlignment = Alignment.Center) {
-                Text("Chưa có học kỳ nào. Bấm \"＋ Kỳ mới\".", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(tr("Chưa có học kỳ nào. Bấm \"＋ Kỳ mới\".", "No terms yet. Tap \"＋ New term\"."), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         } else {
 
@@ -151,34 +152,34 @@ private fun DrlBoard(onDelete: (DrlTerm) -> Unit) {
                 }
                 Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Kỳ ${term.name}", style = MaterialTheme.typography.titleMedium)
+                    Text(tr("Kỳ ${term.name}", "Term ${term.name}"), style = MaterialTheme.typography.titleMedium)
                     Surface(shape = RoundedCornerShape(8.dp), color = rankColor(total).copy(alpha = 0.15f)) {
                         Text(
-                            "Xếp loại: $rank",
+                            tr("Xếp loại: ", "Rank: ") + rank,
                             color = rankColor(total),
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                         )
                     }
-                    Text("✓ Đã đạt $achieved/${term.criteria.size} tiêu chí", style = MaterialTheme.typography.bodySmall)
+                    Text(tr("✓ Đã đạt $achieved/${term.criteria.size} tiêu chí", "✓ Met $achieved/${term.criteria.size} criteria"), style = MaterialTheme.typography.bodySmall)
                     val gap = term.target - total
                     Text(
-                        if (gap > 0) "🎯 Mục tiêu ${term.target} (${drlRank(term.target)}) · còn thiếu $gap điểm"
-                        else "🎯 Đã đạt mục tiêu ${term.target} 🎉",
+                        if (gap > 0) tr("🎯 Mục tiêu ${term.target} (${drlRank(term.target)}) · còn thiếu $gap điểm", "🎯 Goal ${term.target} (${drlRank(term.target)}) · $gap points short")
+                        else tr("🎯 Đã đạt mục tiêu ${term.target} 🎉", "🎯 Goal ${term.target} reached 🎉"),
                         style = MaterialTheme.typography.bodySmall,
                     )
                     Row {
-                        TextButton(onClick = { termDialog = term }) { Text("Sửa kỳ / mục tiêu") }
+                        TextButton(onClick = { termDialog = term }) { Text(tr("Sửa kỳ / mục tiêu", "Edit term / goal")) }
                         TextButton(
                             onClick = { onDelete(term) },
                             colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                        ) { Text("Xoá kỳ") }
+                        ) { Text(tr("Xoá kỳ", "Delete term")) }
                     }
                 }
             }
         }
         Text(
-            "Chạm vào tiêu chí để sửa điểm hoặc minh chứng. Mục ✅ xanh là đã đạt.",
+            tr("Chạm vào tiêu chí để sửa điểm hoặc minh chứng. Mục ✅ xanh là đã đạt.", "Tap a criterion to edit its score or proof. Green ✅ means met."),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
@@ -222,13 +223,13 @@ private fun DrlBoard(onDelete: (DrlTerm) -> Unit) {
                         }
                         if (full) {
                             Text(
-                                "Nhóm đã đủ điểm tối đa",
+                                tr("Nhóm đã đủ điểm tối đa", "Group is at its maximum"),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color(0xFF2E7D32),
                             )
                         } else if (gScore > 0) {
                             Text(
-                                "Còn kiếm được tối đa ${group.max - gScore} điểm ở nhóm này",
+                                tr("Còn kiếm được tối đa ${group.max - gScore} điểm ở nhóm này", "Up to ${group.max - gScore} more points available here"),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary,
                             )
@@ -249,7 +250,7 @@ private fun DrlBoard(onDelete: (DrlTerm) -> Unit) {
         // ---- Qua các kỳ ----
         if (terms.size >= 2) {
             Text(
-                "Điểm qua các kỳ",
+                tr("Điểm qua các kỳ", "Score by term"),
                 style = MaterialTheme.typography.titleSmall,
                 modifier = Modifier.padding(start = 16.dp, top = 20.dp, bottom = 8.dp),
             )
@@ -293,19 +294,19 @@ private fun DrlBoard(onDelete: (DrlTerm) -> Unit) {
         var target by remember(td.id) { mutableStateOf(td.target.toString()) }
         AlertDialog(
             onDismissRequest = { termDialog = null },
-            title = { Text(if (td.id == 0) "Thêm học kỳ" else "Sửa học kỳ") },
+            title = { Text(if (td.id == 0) tr("Thêm học kỳ", "Add term") else tr("Sửa học kỳ", "Edit term")) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
                         value = name, onValueChange = { name = it }, singleLine = true,
-                        label = { Text("Tên kỳ (vd 2026.2)") }, modifier = Modifier.fillMaxWidth(),
+                        label = { Text(tr("Tên kỳ (vd 2026.2)", "Term name (e.g. 2026.2)")) }, modifier = Modifier.fillMaxWidth(),
                     )
                     OutlinedTextField(
                         value = target,
                         onValueChange = { s -> target = s.filter { it.isDigit() }.take(3) },
                         singleLine = true,
-                        label = { Text("Mục tiêu điểm") },
-                        supportingText = { target.toIntOrNull()?.let { Text("Xếp loại ${drlRank(it)}") } },
+                        label = { Text(tr("Mục tiêu điểm", "Score goal")) },
+                        supportingText = { target.toIntOrNull()?.let { Text(tr("Xếp loại ", "Rank ") + drlRank(it)) } },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -327,9 +328,9 @@ private fun DrlBoard(onDelete: (DrlTerm) -> Unit) {
                         repo.upsertDrl(td.copy(name = name.trim(), target = tg))
                     }
                     termDialog = null
-                }) { Text("Lưu") }
+                }) { Text(tr("Lưu", "Save")) }
             },
-            dismissButton = { TextButton(onClick = { termDialog = null }) { Text("Huỷ") } },
+            dismissButton = { TextButton(onClick = { termDialog = null }) { Text(tr("Huỷ", "Cancel")) } },
         )
     }
 }
@@ -364,7 +365,7 @@ private fun LeafRow(leaf: DrlItem, value: Int, proof: DrlProof?, upcoming: DrlEv
                 Text(
                     buildString {
                         append("📎 ")
-                        append(proof.text.ifBlank { "Minh chứng" })
+                        append(proof.text.ifBlank { tr("Minh chứng", "Proof") })
                         if (proof.images.isNotEmpty()) append(" · 🖼${proof.images.size}")
                         if (proof.docs.isNotEmpty()) append(" · 📄${proof.docs.size}")
                     },
@@ -376,7 +377,7 @@ private fun LeafRow(leaf: DrlItem, value: Int, proof: DrlProof?, upcoming: DrlEv
             }
             upcoming?.let {
                 Text(
-                    "📅 Sắp tới: ${it.title} · ${weekdayVi(it.timeMillis)} ${fmtTime(it.timeMillis)} · +${it.points}đ",
+                    tr("📅 Sắp tới: ", "📅 Next: ") + "${it.title} · ${weekdayVi(it.timeMillis)} ${fmtTime(it.timeMillis)} · +${it.points}" + tr("đ", " pts"),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary,
                     maxLines = 2,
@@ -424,40 +425,40 @@ private fun LeafDialog(
 
     AlertDialog(
         onDismissRequest = cancel,
-        title = { Text("Mục ${leaf.code} · tối đa ${leaf.max} điểm", style = MaterialTheme.typography.titleMedium) },
+        title = { Text(tr("Mục ${leaf.code} · tối đa ${leaf.max} điểm", "Item ${leaf.code} · max ${leaf.max} pts"), style = MaterialTheme.typography.titleMedium) },
         text = {
             Column(
                 Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(leaf.title)
-                Text("Điểm đạt được", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                Text(tr("Điểm đạt được", "Points earned"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { if (value > 0) value-- }) { Text("−") }
                     Text("$value", fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(48.dp))
                     OutlinedButton(onClick = { if (value < leaf.max) value++ }) { Text("+") }
-                    FilledTonalButton(onClick = { value = leaf.max }) { Text("Tối đa") }
+                    FilledTonalButton(onClick = { value = leaf.max }) { Text(tr("Tối đa", "Max")) }
                 }
-                TextButton(onClick = { value = 0 }) { Text("Đặt về 0 (chưa đạt)") }
+                TextButton(onClick = { value = 0 }) { Text(tr("Đặt về 0 (chưa đạt)", "Reset to 0 (not met)")) }
                 HorizontalDivider()
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Minh chứng hoạt động", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+                    Text(tr("Minh chứng hoạt động", "Activity proof"), style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
                     if (hasProof) {
                         TextButton(
                             onClick = { confirmClear = true },
                             colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                        ) { Text("🗑 Xoá minh chứng") }
+                        ) { Text(tr("🗑 Xoá minh chứng", "🗑 Delete proof")) }
                     }
                 }
                 OutlinedTextField(
                     value = text,
                     onValueChange = { text = it },
-                    label = { Text("Tên hoạt động / ghi chú") },
+                    label = { Text(tr("Tên hoạt động / ghi chú", "Activity / note")) },
                     minLines = 2,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Text(
-                    "Ảnh / file minh chứng (bấm ✕ trên từng ảnh, file để bỏ riêng)",
+                    tr("Ảnh / file minh chứng (bấm ✕ trên từng ảnh, file để bỏ riêng)", "Proof images / files (tap ✕ to remove one)"),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -478,26 +479,26 @@ private fun LeafDialog(
                 val keep = (p.images + p.docs.map { it.path }).toSet()
                 Media.delete((oldPaths + newFiles) - keep)
                 onSave(value, p)
-            }) { Text("Lưu") }
+            }) { Text(tr("Lưu", "Save")) }
         },
-        dismissButton = { TextButton(onClick = cancel) { Text("Huỷ") } },
+        dismissButton = { TextButton(onClick = cancel) { Text(tr("Huỷ", "Cancel")) } },
     )
 
     if (confirmClear) {
         AlertDialog(
             onDismissRequest = { confirmClear = false },
-            title = { Text("Xoá minh chứng?") },
-            text = { Text("Xoá mô tả, ảnh và file minh chứng của mục này. Điểm vẫn giữ nguyên.") },
+            title = { Text(tr("Xoá minh chứng?", "Delete proof?")) },
+            text = { Text(tr("Xoá mô tả, ảnh và file minh chứng của mục này. Điểm vẫn giữ nguyên.", "Deletes this item's description, images and files. The score stays.")) },
             confirmButton = {
                 TextButton(onClick = {
-                    // Chỉ xoá trên màn hình; bấm "Lưu" mới xoá hẳn file, bấm "Huỷ" thì giữ lại như cũ
+                    // Chỉ xoá trên màn hình; bấm tr("Lưu", "Save") mới xoá hẳn file, bấm tr("Huỷ", "Cancel") thì giữ lại như cũ
                     text = ""
                     images = emptyList()
                     docs = emptyList()
                     confirmClear = false
-                }) { Text("Xoá") }
+                }) { Text(tr("Xoá", "Delete")) }
             },
-            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Huỷ") } },
+            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text(tr("Huỷ", "Cancel")) } },
         )
     }
 }

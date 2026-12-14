@@ -44,7 +44,7 @@ class ActionReceiver : BroadcastReceiver() {
         Notifications.cancel(context, id)
         if (intent.action == ACTION_SNOOZE) {
             AlarmScheduler.snooze(context, id)
-            Toast.makeText(context, "Báo lại sau $SNOOZE_MINUTES phút", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, tr("Báo lại sau $SNOOZE_MINUTES phút", "Snoozed for $SNOOZE_MINUTES min"), Toast.LENGTH_SHORT).show()
         }
     }
 }
