@@ -202,7 +202,7 @@ fun HomeScreen(onOpen: (Section) -> Unit) {
         // ---- Lối tắt ----
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             ShortcutCard(
-                img = null, // icon thỏ + máy ảnh: chờ duyệt
+                img = R.drawable.ic_shortcut_camera,
                 emoji = "📷",
                 title = tr("Chụp ảnh", "Camera"),
                 subtitle = tr("Lưu vào ghi chú hôm nay", "Saved to today's notes"),

@@ -120,6 +120,7 @@ enum class Section(val icon: String, private val vi: String, private val en: Str
     EVENT("📅", "Sự kiện", "Events"),
     ALARM("⏰", "Báo thức", "Alarms"),
     TASKS("✅", "Việc cần làm", "To-do"),
+    SHOPPING("🛒", "Cần mua", "Shopping list"),
     NOTES("📒", "Ghi chú ngày", "Daily notes"),
     EXPENSES("💸", "Chi tiêu", "Expenses"),
     STUDY("🎓", "Kết quả học tập", "Grades"),
@@ -145,6 +146,14 @@ enum class Section(val icon: String, private val vi: String, private val en: Str
             EXPENSES -> vn.nhacnho.R.drawable.ic_sec_expenses
             DRL -> vn.nhacnho.R.drawable.ic_sec_drl
             WISHES -> vn.nhacnho.R.drawable.ic_sec_wishes
+            CHAT -> vn.nhacnho.R.drawable.ic_sec_chat
+            FB -> vn.nhacnho.R.drawable.ic_sec_fb
+            EVENT -> vn.nhacnho.R.drawable.ic_sec_event
+            NOTES -> vn.nhacnho.R.drawable.ic_sec_notes
+            SHOPPING -> vn.nhacnho.R.drawable.ic_sec_shopping
+            PDF -> vn.nhacnho.R.drawable.ic_sec_pdf
+            CALC -> vn.nhacnho.R.drawable.ic_sec_calc
+            TRASH -> vn.nhacnho.R.drawable.ic_sec_trash
             else -> null
         }
 
@@ -287,7 +296,7 @@ fun MainScreen(resumeTick: Int, openId: Int, onOpenHandled: () -> Unit) {
                         if (section != Section.TRASH) {
                             IconButton(onClick = { section = Section.TRASH }) {
                                 BadgedBox(badge = { if (trashCount > 0) Badge { Text("$trashCount") } }) {
-                                    Icon(Icons.Default.Delete, contentDescription = tr("Thùng rác", "Trash"))
+                                    SectionIcon(Section.TRASH, 26.dp)
                                 }
                             }
                         }
@@ -328,6 +337,7 @@ fun MainScreen(resumeTick: Int, openId: Int, onOpenHandled: () -> Unit) {
                     Section.TRASH -> TrashScreen()
                     Section.CHAT -> ChatScreen()
                     Section.FB -> FbScreen(resumeTick)
+                    Section.SHOPPING -> ShoppingScreen()
                     Section.RECORDER -> RecorderScreen(onDelete = { rec ->
                         ItemManager.trash(ctx, rec)
                         undoable(rec.name) { ItemManager.restore(ctx, rec) }

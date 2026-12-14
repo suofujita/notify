@@ -17,6 +17,7 @@ Mở menu **☰** ở góc trái để chuyển giữa các mục:
 | 📅 Sự kiện | Ngày giờ, địa điểm, báo trước; đính kèm ảnh và file |
 | ⏰ Báo thức | Lặp theo thứ, chuông kêu liên tục, hiện toàn màn hình khi khoá máy, Tắt / Báo lại 5 phút |
 | ✅ Việc cần làm | Gõ để thêm, tích là xong (gạch ngang, chuyển xuống dưới), có thanh tiến độ |
+| 🛒 Cần mua | Danh sách những thứ cần mua: gõ để thêm, chạm vào món để ghi số lượng và giá, tích khi đã mua (tổng tiền còn dự kiến ở trên). Món có giá khi tích đã mua sẽ hỏi **ghi vào Chi tiêu** hôm nay (loại Mua sắm) |
 | 📒 Ghi chú ngày | Ghi lại điều khó hiểu trong ngày (chữ + ảnh + file), chuyển ngày ◀ ▶, lọc theo **phân loại** |
 | 💸 Chi tiêu | Ghi khoản chi theo ngày, tổng ngày/tháng; biểu đồ cột theo ngày trong tháng, theo 6 tháng, và tỉ lệ theo loại. **Tự thêm loại** (＋ Loại mới: emoji + tên, vd ☕ Cà phê), bỏ loại tự thêm; trong tab Theo tháng chạm một loại để xem các khoản chi của loại đó |
 | 🎓 Kết quả học tập | Hai tab. **📋 Điểm chính thức**: QT, CK, điểm học phần, **điểm chữ**, hệ 4, GPA thực tế, CPA, tín chỉ tích lũy, biểu đồ GPA. **🎯 Mục tiêu**: QT mục tiêu, CK mục tiêu, điểm chữ mục tiêu (tự quy đổi từ QT/CK mục tiêu nếu không chọn), **GPA dự kiến của kỳ**, và điểm cuối kỳ cần đạt dựa trên điểm QT chính thức. Theo Quy chế đào tạo ĐHBK Hà Nội 2023 |
