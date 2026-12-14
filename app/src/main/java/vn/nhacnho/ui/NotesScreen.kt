@@ -179,19 +179,21 @@ private val NOTE_PAPERS = listOf(
     Color(0xFFEEF0FB) to Color(0xFFB9A6E0), // tím nhạt · băng tím
 )
 
+/** Form thêm/sửa ghi chú. [initialNewFiles]: file vừa tạo cho ghi chú mới (vd ảnh chụp nhanh) — huỷ thì xoá. */
 @Composable
-private fun NoteDialog(
+fun NoteDialog(
     initial: Note,
     categories: List<String>,
     onDismiss: () -> Unit,
     onSave: (Note) -> Unit,
     onDelete: (Note) -> Unit,
+    initialNewFiles: Set<String> = emptySet(),
 ) {
     var text by remember { mutableStateOf(initial.text) }
     var category by remember { mutableStateOf(initial.category) }
     var images by remember { mutableStateOf(initial.images) }
     var docs by remember { mutableStateOf(initial.docs) }
-    var newFiles by remember { mutableStateOf(setOf<String>()) }
+    var newFiles by remember { mutableStateOf(initialNewFiles) }
     var error by remember { mutableStateOf<String?>(null) }
     val isNew = initial.id == 0
 

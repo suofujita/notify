@@ -119,6 +119,35 @@ fun HomeScreen(onOpen: (Section) -> Unit) {
         }
     }
 
+    // ---- Lối tắt: chụp ảnh nhanh / ghi chú nhanh → lưu vào Ghi chú ngày hôm nay ----
+    var quickNote by remember { mutableStateOf<vn.nhacnho.Note?>(null) }
+    var quickNoteFiles by remember { mutableStateOf(setOf<String>()) }
+    var camTarget by remember { mutableStateOf<java.io.File?>(null) }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        val f = camTarget
+        camTarget = null
+        if (ok && f != null && f.length() > 0) {
+            // Thu nhỏ + xoay đúng chiều như ảnh chọn từ thư viện
+            val path = Media.importImage(ctx, android.net.Uri.fromFile(f))
+            if (path != null) {
+                quickNoteFiles = setOf(path)
+                quickNote = vn.nhacnho.Note(0, dayKey(System.currentTimeMillis()), "", images = listOf(path))
+            }
+        }
+        f?.delete()
+    }
+    fun openCamera() {
+        val (f, uri) = Media.newCameraTarget(ctx)
+        camTarget = f
+        try {
+            camera.launch(uri)
+        } catch (e: android.content.ActivityNotFoundException) {
+            camTarget = null
+            f.delete()
+            android.widget.Toast.makeText(ctx, tr("Máy không có app Camera", "No camera app found"), android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+
     val now = System.currentTimeMillis()
     val today = dayKey(now)
     val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
@@ -168,6 +197,29 @@ fun HomeScreen(onOpen: (Section) -> Unit) {
                     prefs(ctx).edit().remove("cat_photo").apply()
                 }) { Text(tr("↺ Mèo vẽ", "↺ Drawn cat")) }
             }
+        }
+
+        // ---- Lối tắt ----
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            ShortcutCard(
+                img = R.drawable.ic_shortcut_camera,
+                emoji = "📷",
+                title = tr("Chụp ảnh", "Camera"),
+                subtitle = tr("Lưu vào ghi chú hôm nay", "Saved to today's notes"),
+                modifier = Modifier.weight(1f),
+                onClick = { openCamera() },
+            )
+            ShortcutCard(
+                img = null,
+                emoji = "📝",
+                title = tr("Ghi chú nhanh", "Quick note"),
+                subtitle = tr("Ghi lại ngay", "Jot it down"),
+                modifier = Modifier.weight(1f),
+                onClick = {
+                    quickNoteFiles = emptySet()
+                    quickNote = vn.nhacnho.Note(0, dayKey(System.currentTimeMillis()), "")
+                },
+            )
         }
 
         // ---- Hôm nay học gì ----
@@ -252,6 +304,21 @@ fun HomeScreen(onOpen: (Section) -> Unit) {
             }
         }
     }
+
+    quickNote?.let { n ->
+        NoteDialog(
+            initial = n,
+            categories = notes.filter { !it.inTrash }.map { it.category }.filter { it.isNotEmpty() }.distinct().sorted(),
+            initialNewFiles = quickNoteFiles,
+            onDismiss = { quickNote = null },
+            onSave = { saved ->
+                repo.upsertNote(saved.copy(id = repo.newId()))
+                quickNote = null
+                android.widget.Toast.makeText(ctx, tr("Đã lưu vào Ghi chú ngày", "Saved to Daily notes"), android.widget.Toast.LENGTH_SHORT).show()
+            },
+            onDelete = { quickNote = null },
+        )
+    }
 }
 
 private fun shortDay(ms: Long, now: Long): String {
@@ -261,6 +328,33 @@ private fun shortDay(ms: Long, now: Long): String {
         dayKey(now) -> tr("hôm nay", "today")
         dayKey(c.timeInMillis) -> tr("mai", "tmrw")
         else -> fmtDate(ms).substringAfter(", ").substring(0, 5)
+    }
+}
+
+@Composable
+private fun ShortcutCard(
+    img: Int?,
+    emoji: String,
+    title: String,
+    subtitle: String,
+    modifier: Modifier,
+    onClick: () -> Unit,
+) {
+    Card(modifier.clickable(onClick = onClick)) {
+        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (img != null) {
+                androidx.compose.foundation.Image(
+                    androidx.compose.ui.res.painterResource(img), contentDescription = null,
+                    modifier = Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)),
+                )
+            } else {
+                Text(emoji, fontSize = 32.sp)
+            }
+            Column(Modifier.padding(start = 10.dp)) {
+                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Text(subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
     }
 }
 

@@ -111,6 +111,8 @@ fun relative(target: Long, now: Long): String {
 /** Các mục trong menu ☰. */
 enum class Section(val icon: String, private val vi: String, private val en: String) {
     HOME("🏠", "Trang chủ", "Home"),
+    CHAT("🤖", "Chat với AI", "AI chat"),
+    FB("📨", "Thông báo Facebook", "Facebook alerts"),
     CALENDAR("🗓", "Lịch", "Calendar"),
     CLASSES("📚", "Lịch học", "Classes"),
     EXAMS("📝", "Lịch thi", "Exams"),
@@ -118,6 +120,7 @@ enum class Section(val icon: String, private val vi: String, private val en: Str
     EVENT("📅", "Sự kiện", "Events"),
     ALARM("⏰", "Báo thức", "Alarms"),
     TASKS("✅", "Việc cần làm", "To-do"),
+    SHOPPING("🛒", "Cần mua", "Shopping list"),
     NOTES("📒", "Ghi chú ngày", "Daily notes"),
     EXPENSES("💸", "Chi tiêu", "Expenses"),
     STUDY("🎓", "Kết quả học tập", "Grades"),
@@ -143,6 +146,14 @@ enum class Section(val icon: String, private val vi: String, private val en: Str
             EXPENSES -> vn.nhacnho.R.drawable.ic_sec_expenses
             DRL -> vn.nhacnho.R.drawable.ic_sec_drl
             WISHES -> vn.nhacnho.R.drawable.ic_sec_wishes
+            CHAT -> vn.nhacnho.R.drawable.ic_sec_chat
+            FB -> vn.nhacnho.R.drawable.ic_sec_fb
+            EVENT -> vn.nhacnho.R.drawable.ic_sec_event
+            NOTES -> vn.nhacnho.R.drawable.ic_sec_notes
+            SHOPPING -> vn.nhacnho.R.drawable.ic_sec_shopping
+            PDF -> vn.nhacnho.R.drawable.ic_sec_pdf
+            CALC -> vn.nhacnho.R.drawable.ic_sec_calc
+            TRASH -> vn.nhacnho.R.drawable.ic_sec_trash
             else -> null
         }
 
@@ -179,6 +190,9 @@ fun MainScreen(resumeTick: Int, openId: Int, onOpenHandled: () -> Unit) {
         allTasks.count { it.inTrash } + allNotes.count { it.inTrash } + allExpenses.count { it.inTrash } +
         allDrl.count { it.inTrash } + allCourses.count { it.inTrash }
     val todoCount = allTasks.count { !it.inTrash && !it.done }
+    LaunchedEffect(Unit) { vn.nhacnho.FbStore.load(ctx) }
+    val fbList by vn.nhacnho.FbStore.list.collectAsState()
+    val fbUnread = fbList.count { !it.read }
 
     /** Xoá → vào thùng rác, kèm nút Hoàn tác. */
     fun undoable(label: String, restore: () -> Unit) {
@@ -252,6 +266,7 @@ fun MainScreen(resumeTick: Int, openId: Int, onOpenHandled: () -> Unit) {
                             when {
                                 s == Section.TASKS && todoCount > 0 -> Text("$todoCount")
                                 s == Section.TRASH && trashCount > 0 -> Text("$trashCount")
+                                s == Section.FB && fbUnread > 0 -> Text("$fbUnread")
                             }
                         },
                         selected = section == s,
@@ -281,7 +296,7 @@ fun MainScreen(resumeTick: Int, openId: Int, onOpenHandled: () -> Unit) {
                         if (section != Section.TRASH) {
                             IconButton(onClick = { section = Section.TRASH }) {
                                 BadgedBox(badge = { if (trashCount > 0) Badge { Text("$trashCount") } }) {
-                                    Icon(Icons.Default.Delete, contentDescription = tr("Thùng rác", "Trash"))
+                                    SectionIcon(Section.TRASH, 26.dp)
                                 }
                             }
                         }
@@ -320,6 +335,9 @@ fun MainScreen(resumeTick: Int, openId: Int, onOpenHandled: () -> Unit) {
                         onOpen = { section = it },
                     )
                     Section.TRASH -> TrashScreen()
+                    Section.CHAT -> ChatScreen()
+                    Section.FB -> FbScreen(resumeTick)
+                    Section.SHOPPING -> ShoppingScreen()
                     Section.RECORDER -> RecorderScreen(onDelete = { rec ->
                         ItemManager.trash(ctx, rec)
                         undoable(rec.name) { ItemManager.restore(ctx, rec) }
