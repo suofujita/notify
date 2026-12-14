@@ -13,6 +13,9 @@ class AlarmReceiver : BroadcastReceiver() {
         val repo = Repo.get(context)
         val item = repo.find(id) ?: return
         if (item.inTrash) return
+        if (!snooze && item.type != ItemType.ALARM) {
+            repo.itemsCheckedAt = maxOf(repo.itemsCheckedAt, System.currentTimeMillis())
+        }
 
         when (item.type) {
             ItemType.ALARM -> {
@@ -46,7 +49,7 @@ class ActionReceiver : BroadcastReceiver() {
     }
 }
 
-/** Khởi động lại máy / đổi giờ / được cấp quyền → hẹn lại toàn bộ. */
+/** Khởi động lại máy / đổi giờ / được cấp quyền → hẹn lại toàn bộ (cả nhắc lịch học / lịch thi). */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         ItemManager.rescheduleAll(context)

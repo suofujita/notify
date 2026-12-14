@@ -8,6 +8,7 @@ import org.json.JSONObject
 
 /** Lưu nhắc nhở/sự kiện/báo thức và bản ghi âm dạng JSON trong SharedPreferences. */
 class Repo private constructor(context: Context) {
+    private val app = context.applicationContext
     private val prefs = context.getSharedPreferences("nhacnho_data", Context.MODE_PRIVATE)
 
     private val _items = MutableStateFlow(loadList("items") { Item.fromJson(it) })
@@ -56,11 +57,67 @@ class Repo private constructor(context: Context) {
     fun saveTimetable(t: TimetableState) {
         _timetable.value = t
         saveTimetablePrefs(t)
+        ScheduleNotifier.reschedule(app)
     }
 
     private fun saveTimetablePrefs(t: TimetableState) {
         prefs.edit().putString("tkb_term", t.term).putString("tkb_week1", t.week1).putString("tkb_raw", t.raw).apply()
     }
+
+    // ---- Lịch thi ----
+    /** Lần đầu: nạp sẵn lịch thi cuối kỳ 20261 (đã lọc theo thời khoá biểu). */
+    private val _exams = MutableStateFlow(
+        if (prefs.contains("exam_raw")) {
+            ExamState(prefs.getString("exam_term", "").orEmpty(), prefs.getString("exam_raw", "").orEmpty())
+        } else {
+            ExamState(SEED_EXAM_TERM, SEED_EXAMS.trim()).also { saveExamPrefs(it) }
+        },
+    )
+    val exams: StateFlow<ExamState> = _exams
+
+    fun saveExams(e: ExamState) {
+        _exams.value = e
+        saveExamPrefs(e)
+        ScheduleNotifier.reschedule(app)
+    }
+
+    private fun saveExamPrefs(e: ExamState) {
+        prefs.edit().putString("exam_term", e.term).putString("exam_raw", e.raw).apply()
+    }
+
+    // ---- Cài đặt nhắc lịch học / lịch thi ----
+    private val _schedPrefs = MutableStateFlow(
+        SchedulePrefs(
+            classBeforeMin = prefs.getInt("class_remind_min", SchedulePrefs().classBeforeMin),
+            examBeforeMin = prefs.getInt("exam_remind_min", SchedulePrefs().examBeforeMin),
+            examEvening = prefs.getBoolean("exam_remind_evening", true),
+            examDaysBefore = prefs.getInt("exam_remind_days", SchedulePrefs().examDaysBefore),
+            dailyDigest = prefs.getBoolean("class_daily_digest", true),
+        ),
+    )
+    val schedPrefs: StateFlow<SchedulePrefs> = _schedPrefs
+
+    fun saveSchedPrefs(p: SchedulePrefs) {
+        _schedPrefs.value = p
+        prefs.edit()
+            .putInt("class_remind_min", p.classBeforeMin)
+            .putInt("exam_remind_min", p.examBeforeMin)
+            .putBoolean("exam_remind_evening", p.examEvening)
+            .putInt("exam_remind_days", p.examDaysBefore)
+            .putBoolean("class_daily_digest", p.dailyDigest)
+            .apply()
+        ScheduleNotifier.reschedule(app)
+    }
+
+    /** Lần cuối đã hẹn lại / nhắc các mục Nhắc nhở & Sự kiện (để nhắc bù khi máy tắt lúc tới giờ). */
+    var itemsCheckedAt: Long
+        get() = prefs.getLong("items_checked_at", 0L)
+        set(v) = prefs.edit().putLong("items_checked_at", v).apply()
+
+    /** Mốc đã nhắc tới đâu (để không nhắc trùng, và nhắc bù khi máy tắt lúc tới giờ). */
+    var schedLastFired: Long
+        get() = prefs.getLong("sched_last_fired", 0L)
+        set(v) = prefs.edit().putLong("sched_last_fired", v).apply()
 
     private val _attendance = MutableStateFlow(loadList("attendance") { Attend.fromJson(it) }.associateBy { it.key })
     val attendance: StateFlow<Map<String, Attend>> = _attendance

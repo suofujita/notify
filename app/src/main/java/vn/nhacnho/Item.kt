@@ -255,6 +255,9 @@ const val ACTION_DISMISS = "vn.nhacnho.DISMISS"
 const val ACTION_SNOOZE = "vn.nhacnho.SNOOZE"
 const val SNOOZE_MINUTES = 5
 
+/** Thông báo lịch học / lịch thi: mở mục Lịch học (1 = tab Lịch thi). */
+const val EXTRA_OPEN_CLASSES = "open_classes"
+
 /** Thứ tự hiển thị T2 → CN */
 val WEEK_DAYS = listOf(
     Calendar.MONDAY, Calendar.TUESDAY, Calendar.WEDNESDAY, Calendar.THURSDAY,

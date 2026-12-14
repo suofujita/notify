@@ -54,6 +54,7 @@ import java.util.Calendar
 
 /** Loại mục hiện trên lịch, kèm màu chấm. */
 private enum class CalKind(val color: Color) {
+    EXAM(Color(0xFFC62828)),
     CLASS(Color(0xFF00897B)),
     REMINDER(Color(0xFF1E88E5)),
     EVENT(Color(0xFF8E24AA)),
@@ -96,6 +97,8 @@ fun CalendarScreen(
     val att by repo.attendance.collectAsState()
     var openSession by remember { mutableStateOf<vn.nhacnho.ClassSession?>(null) }
     val classDays = remember(tkb) { tkb.parsed.allSessions(tkb.week1).map { it.day }.toSet() }
+    val examState by repo.exams.collectAsState()
+    val exams = remember(tkb, examState) { examState.entries(tkb.parsed) }
     val now = System.currentTimeMillis()
     val today = dayKey(now)
 
@@ -107,7 +110,7 @@ fun CalendarScreen(
     val expenses = allExpenses.filter { !it.inTrash }
 
     // Đánh dấu chấm theo ngày (báo thức lặp lại không chấm để lịch khỏi rối).
-    val marks: Map<String, Set<CalKind>> = remember(items, drlEvents, notes, expenses, classDays, now / 60_000L) {
+    val marks: Map<String, Set<CalKind>> = remember(items, drlEvents, notes, expenses, classDays, exams, now / 60_000L) {
         val m = HashMap<String, MutableSet<CalKind>>()
         fun mark(d: String, k: CalKind) { m.getOrPut(d) { mutableSetOf() }.add(k) }
         for (x in items) {
@@ -119,6 +122,7 @@ fun CalendarScreen(
         }
         drlEvents.forEach { mark(dayKey(it.timeMillis), CalKind.DRL) }
         classDays.forEach { mark(it, CalKind.CLASS) }
+        exams.forEach { mark(it.day, CalKind.EXAM) }
         notes.forEach { mark(it.day, CalKind.NOTE) }
         expenses.forEach { mark(it.day, CalKind.EXPENSE) }
         m
@@ -184,6 +188,15 @@ fun CalendarScreen(
                     ).filterNotNull().joinToString(" · "),
                     done = day < today || (day == today && cs.endMin in 0..minuteOf(now)),
                 ) { openSession = cs },
+            )
+        }
+        exams.filter { it.day == day }.forEach { e ->
+            add(
+                CalEntry(
+                    CalKind.EXAM, e.startMin.coerceAtLeast(0), "📝", "Thi: ${e.name}",
+                    listOf(e.timeText, "📍 ${e.rooms}", examCountdown(e, now)).joinToString(" · "),
+                    done = e.startMillis + 3 * 3600_000L < now,
+                ) { onOpen(Section.CLASSES) },
             )
         }
         tkb.parsed.movedAwayOn(day).forEach { (c, ch) ->
@@ -367,7 +380,7 @@ private fun DayCell(dom: Int, selected: Boolean, isToday: Boolean, sunday: Boole
 @Composable
 private fun Legend() {
     val labels = listOf(
-        CalKind.CLASS to "Học", CalKind.REMINDER to "Nhắc nhở", CalKind.EVENT to "Sự kiện", CalKind.DRL to "ĐRL",
+        CalKind.EXAM to "Thi", CalKind.CLASS to "Học", CalKind.REMINDER to "Nhắc nhở", CalKind.EVENT to "Sự kiện", CalKind.DRL to "ĐRL",
         CalKind.NOTE to "Ghi chú", CalKind.EXPENSE to "Chi tiêu",
     )
     FlowRow(

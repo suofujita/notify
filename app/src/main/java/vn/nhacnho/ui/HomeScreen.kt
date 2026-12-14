@@ -98,6 +98,7 @@ fun HomeScreen(onOpen: (Section) -> Unit) {
     val drl by repo.drlTerms.collectAsState()
     val courses by repo.courses.collectAsState()
     val tkb by repo.timetable.collectAsState()
+    val examState by repo.exams.collectAsState()
     val att by repo.attendance.collectAsState()
 
     var catPhoto by remember { mutableStateOf(prefs(ctx).getString("cat_photo", "").orEmpty()) }
@@ -173,6 +174,22 @@ fun HomeScreen(onOpen: (Section) -> Unit) {
                 }
                 if (classes.isNotEmpty() && classes.any { (att[it.key]?.status ?: 0) == 0 }) {
                     Text("Chạm để điểm danh", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                }
+            }
+        }
+
+        // ---- Sắp thi (trong 21 ngày tới) ----
+        val soonExams = remember(tkb, examState, today) {
+            examState.entries(tkb.parsed).filter {
+                it.startMillis + 3 * 3600_000L >= now && vn.nhacnho.daysBetween(today, it.day) <= 21
+            }
+        }
+        if (soonExams.isNotEmpty()) {
+            SummaryCard("📝 Sắp thi", onClick = { onOpen(Section.CLASSES) }) {
+                soonExams.forEach { e ->
+                    Text(
+                        "${vn.nhacnho.ScheduleNotifier.weekdayDay(e.day)} ${e.timeText} · ${e.name} · ${e.rooms}  (${examCountdown(e, now)})",
+                    )
                 }
             }
         }

@@ -34,12 +34,18 @@ object AlarmScheduler {
         return c.timeInMillis
     }
 
-    /** Hẹn (lại) giờ cho một mục. Mục tắt hoặc đã qua thì chỉ huỷ. */
-    fun schedule(ctx: Context, item: Item) {
+    /**
+     * Hẹn (lại) giờ cho một mục. Mục tắt hoặc đã qua thì chỉ huỷ.
+     * [catchUp]: vừa lưu sự kiện mà giờ "báo trước" đã qua nhưng sự kiện chưa diễn ra
+     * (vd thêm sự kiện 10 phút nữa, báo trước 30 phút) → nhắc ngay, thay vì im lặng.
+     */
+    fun schedule(ctx: Context, item: Item, catchUp: Boolean = false) {
         val am = ctx.getSystemService(AlarmManager::class.java)
         am.cancel(firePi(ctx, item.id, snooze = false))
         if (!item.enabled || item.inTrash) return
-        val at = nextTrigger(item) ?: return
+        val now = System.currentTimeMillis()
+        val at = nextTrigger(item, now)
+            ?: if (catchUp && item.type == ItemType.EVENT && item.timeMillis > now) now + 3_000L else return
         setAt(ctx, item.id, at, snooze = false, asAlarmClock = item.type == ItemType.ALARM)
     }
 
@@ -58,9 +64,15 @@ object AlarmScheduler {
         Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
             ctx.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
 
-    private fun setAt(ctx: Context, id: Int, at: Long, snooze: Boolean, asAlarmClock: Boolean) {
+    private fun setAt(ctx: Context, id: Int, at: Long, snooze: Boolean, asAlarmClock: Boolean) =
+        setExact(ctx, at, firePi(ctx, id, snooze), asAlarmClock)
+
+    /**
+     * Hẹn [pi] kêu đúng lúc [at], kể cả khi máy đang ngủ (Doze).
+     * [asAlarmClock]: dùng setAlarmClock – chắc chắn nhất, nhưng hiện biểu tượng đồng hồ trên thanh trạng thái.
+     */
+    fun setExact(ctx: Context, at: Long, pi: PendingIntent, asAlarmClock: Boolean) {
         val am = ctx.getSystemService(AlarmManager::class.java)
-        val pi = firePi(ctx, id, snooze)
         try {
             if (!canExact(ctx)) {
                 // Chưa có quyền hẹn giờ chính xác: vẫn hẹn, có thể lệch vài phút
@@ -96,9 +108,13 @@ object AlarmScheduler {
 object ItemManager {
     fun save(ctx: Context, item: Item): Item {
         val repo = Repo.get(ctx)
+        val old = repo.find(item.id)
         val toSave = if (item.id == 0) item.copy(id = repo.newId()) else item
         repo.upsert(toSave)
-        AlarmScheduler.schedule(ctx, toSave)
+        // Chỉ nhắc bù khi vừa tạo / đổi giờ / bật lại – sửa tên thì không nhắc lại
+        val timingChanged = old == null || !old.enabled || old.timeMillis != toSave.timeMillis ||
+            old.remindBeforeMin != toSave.remindBeforeMin
+        AlarmScheduler.schedule(ctx, toSave, catchUp = timingChanged)
         return toSave
     }
 
@@ -311,7 +327,32 @@ object ItemManager {
         repo.drlEvents.value.filter { it.inTrash }.forEach { deleteForever(ctx, it) }
     }
 
+    /**
+     * Hẹn lại toàn bộ (mở app, khởi động máy, đổi giờ). Báo thức hệ thống bị xoá khi tắt máy / app bị buộc dừng,
+     * nên nhắc nhở / sự kiện lẽ ra đã kêu trong lúc đó (≤ 24 giờ) sẽ được nhắc bù ngay.
+     */
     fun rescheduleAll(ctx: Context) {
-        Repo.get(ctx).items.value.forEach { AlarmScheduler.schedule(ctx, it) }
+        val repo = Repo.get(ctx)
+        val now = System.currentTimeMillis()
+        val from = maxOf(repo.itemsCheckedAt.takeIf { it in 1..now } ?: now, now - 24 * 3600_000L)
+        repo.items.value.forEach { item ->
+            if (item.enabled && !item.inTrash) {
+                when (item.type) {
+                    ItemType.REMINDER -> if (item.timeMillis in (from + 1)..now) {
+                        Notifications.showReminder(ctx, item)
+                        repo.upsert(item.copy(enabled = false))
+                        return@forEach
+                    }
+                    ItemType.EVENT -> {
+                        val t = item.timeMillis - item.remindBeforeMin * 60_000L
+                        if (t in (from + 1)..now && item.timeMillis > now) Notifications.showReminder(ctx, item)
+                    }
+                    ItemType.ALARM -> Unit
+                }
+            }
+            AlarmScheduler.schedule(ctx, item)
+        }
+        repo.itemsCheckedAt = now
+        ScheduleNotifier.reschedule(ctx)
     }
 }

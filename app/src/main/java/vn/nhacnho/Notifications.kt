@@ -22,6 +22,8 @@ import java.util.Locale
 object Notifications {
     private const val CH_REMIND = "nhac_nho"
     private const val CH_ALARM = "bao_thuc"
+    private const val CH_CLASS = "lich_hoc"
+    private const val CH_EXAM = "lich_thi"
 
     fun createChannels(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
@@ -49,7 +51,17 @@ object Notifications {
             setBypassDnd(true)
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
-        nm.createNotificationChannels(listOf(remind, alarm))
+        val cls = NotificationChannel(CH_CLASS, "Lịch học", NotificationManager.IMPORTANCE_HIGH).apply {
+            description = "Nhắc trước giờ học và lịch học ngày mai"
+            enableVibration(true)
+        }
+        val exam = NotificationChannel(CH_EXAM, "Lịch thi", NotificationManager.IMPORTANCE_HIGH).apply {
+            description = "Nhắc trước ngày thi và giờ thi"
+            enableVibration(true)
+            vibrationPattern = longArrayOf(0, 500, 300, 500)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+        }
+        nm.createNotificationChannels(listOf(remind, alarm, cls, exam))
     }
 
     private fun canNotify(ctx: Context): Boolean =
@@ -146,6 +158,39 @@ object Notifications {
         // Chuông lặp liên tục cho tới khi tắt
         n.flags = n.flags or Notification.FLAG_INSISTENT
         NotificationManagerCompat.from(ctx).notify(item.id, n)
+    }
+
+    /** Nhắc lịch học / lịch thi; chạm để mở mục Lịch học (tab Lịch thi nếu là nhắc thi). */
+    @SuppressLint("MissingPermission")
+    fun showSchedule(ctx: Context, r: SchedReminder) {
+        if (!canNotify(ctx)) return
+        val open = PendingIntent.getActivity(
+            ctx, r.notifyId,
+            Intent(ctx, MainActivity::class.java)
+                .putExtra(EXTRA_OPEN_CLASSES, if (r.exam) 1 else 0)
+                .addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP,
+                ),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val n = NotificationCompat.Builder(ctx, if (r.exam) CH_EXAM else CH_CLASS)
+            .setSmallIcon(R.drawable.ic_notify)
+            .setColor(ACCENT)
+            .setContentTitle(r.title)
+            .setContentText(r.text.lineSequence().first())
+            .setStyle(NotificationCompat.BigTextStyle().bigText(r.text))
+            .setCategory(if (r.exam) NotificationCompat.CATEGORY_EVENT else NotificationCompat.CATEGORY_REMINDER)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setWhen(r.start)
+            .setShowWhen(true)
+            // Tự ẩn khi buổi học / giờ thi đã bắt đầu được 1 tiếng
+            .setTimeoutAfter((r.start + 3600_000L - System.currentTimeMillis()).coerceAtLeast(60_000L))
+            .setAutoCancel(true)
+            .setContentIntent(open)
+            .build()
+        NotificationManagerCompat.from(ctx).notify(r.notifyId, n)
     }
 
     fun cancel(ctx: Context, id: Int) = NotificationManagerCompat.from(ctx).cancel(id)
