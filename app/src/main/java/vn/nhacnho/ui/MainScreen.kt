@@ -138,6 +138,8 @@ enum class Section(val icon: String, private val vi: String, private val en: Str
             TASKS -> vn.nhacnho.R.drawable.ic_sec_tasks
             STUDY -> vn.nhacnho.R.drawable.ic_sec_study
             RECORDER -> vn.nhacnho.R.drawable.ic_sec_recorder
+            EXPENSES -> vn.nhacnho.R.drawable.ic_sec_expenses
+            DRL -> vn.nhacnho.R.drawable.ic_sec_drl
             else -> null
         }
 
