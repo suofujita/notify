@@ -91,7 +91,7 @@ data class Timetable(val courses: List<ClassCourse>) {
                     if (ch.endMin >= 0) ch.endMin else base?.endMin ?: -1,
                     ch.room.ifEmpty { base?.room.orEmpty() },
                     week, "",
-                    changeNote = if (ch.fromDay == day) "Đổi giờ/phòng" else "Học bù (từ ${dayShort(ch.fromDay)})",
+                    changeNote = if (ch.fromDay == day) tr("Đổi giờ/phòng", "Time/room changed") else tr("Học bù (từ ${dayShort(ch.fromDay)})", "Make-up (from ${dayShort(ch.fromDay)})"),
                 )
             }
         }

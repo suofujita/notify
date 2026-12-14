@@ -107,7 +107,7 @@ fun StudyScreen(onDelete: (Course) -> Unit) {
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
-                listOf("📋 Điểm chính thức", "🎯 Mục tiêu").forEachIndexed { i, label ->
+                listOf(tr("📋 Điểm chính thức", "📋 Official"), tr("🎯 Mục tiêu", "🎯 Targets")).forEachIndexed { i, label ->
                     SegmentedButton(
                         selected = tab == i,
                         onClick = { tab = i },
@@ -134,7 +134,7 @@ fun StudyScreen(onDelete: (Course) -> Unit) {
 
             if (list.isEmpty()) {
                 Text(
-                    "Chưa có môn học nào. Bấm \"＋ Môn học\" để thêm.",
+                    tr("Chưa có môn học nào. Bấm \"＋ Môn học\" để thêm.", "No courses yet. Tap \"＋ Course\" to add one."),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(24.dp),
                 )
@@ -149,7 +149,7 @@ fun StudyScreen(onDelete: (Course) -> Unit) {
         ExtendedFloatingActionButton(
             onClick = { editing = Course(0, if (term == ALL) (terms.lastOrNull() ?: "2026.1") else term, "") },
             icon = { Icon(Icons.Default.Add, contentDescription = null) },
-            text = { Text("Môn học") },
+            text = { Text(tr("Môn học", "Course")) },
             modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
         )
     }
@@ -179,12 +179,15 @@ private fun OfficialSummary(active: List<Course>, terms: List<String>, term: Str
                 val inTerm = active.filter { it.term == term }
                 val gpa = termGpa(inTerm)
                 Row(verticalAlignment = Alignment.Bottom) {
-                    Text("GPA kỳ $term  ", style = MaterialTheme.typography.titleSmall)
+                    Text(tr("GPA kỳ $term  ", "GPA $term  "), style = MaterialTheme.typography.titleSmall)
                     Text(fmt2(gpa), fontSize = 30.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                     gpa?.let { Text("  ${academicRank(it)}", style = MaterialTheme.typography.labelLarge) }
                 }
                 Text(
-                    "Đăng ký ${inTerm.sumOf { it.credits }} tín chỉ (${inTerm.size} môn) · ${inTerm.count { it.grade != null }}/${inTerm.size} môn đã có điểm",
+                    tr(
+                        "Đăng ký ${inTerm.sumOf { it.credits }} tín chỉ (${inTerm.size} môn) · ${inTerm.count { it.grade != null }}/${inTerm.size} môn đã có điểm",
+                        "${inTerm.sumOf { it.credits }} credits (${inTerm.size} courses) · ${inTerm.count { it.grade != null }}/${inTerm.size} graded",
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -196,7 +199,10 @@ private fun OfficialSummary(active: List<Course>, terms: List<String>, term: Str
                 cpaValue?.let { Text("  ${academicRank(it)}", style = MaterialTheme.typography.labelLarge) }
             }
             Text(
-                "Tổng đã đăng ký ${active.sumOf { it.credits }} tín chỉ · tích lũy ${accumulatedCredits(active)} tín chỉ (môn học lại tính lần cao nhất)",
+                tr(
+                    "Tổng đã đăng ký ${active.sumOf { it.credits }} tín chỉ · tích lũy ${accumulatedCredits(active)} tín chỉ (môn học lại tính lần cao nhất)",
+                    "Registered ${active.sumOf { it.credits }} credits total · earned ${accumulatedCredits(active)} (retakes count best attempt)",
+                ),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -205,7 +211,7 @@ private fun OfficialSummary(active: List<Course>, terms: List<String>, term: Str
     val gpas = terms.map { t -> t to termGpa(active.filter { it.term == t }) }.filter { it.second != null }
     if (gpas.size >= 2) {
         Text(
-            "GPA qua các kỳ",
+            tr("GPA qua các kỳ", "GPA by term"),
             style = MaterialTheme.typography.titleSmall,
             modifier = Modifier.padding(start = 16.dp, bottom = 8.dp),
         )
@@ -233,29 +239,29 @@ private fun TargetSummary(active: List<Course>, terms: List<String>, term: Strin
                 val real = termGpa(inTerm)
                 val mixed = projectedGpa(inTerm)
                 Row(verticalAlignment = Alignment.Bottom) {
-                    Text("GPA dự kiến kỳ $t  ", style = MaterialTheme.typography.titleSmall)
+                    Text(tr("GPA dự kiến kỳ $t  ", "Projected GPA $t  "), style = MaterialTheme.typography.titleSmall)
                     Text(fmt2(goal), fontSize = if (term == ALL) 22.sp else 30.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.tertiary)
                     goal?.let { Text("  ${academicRank(it)}", style = MaterialTheme.typography.labelLarge) }
                 }
                 val noTarget = inTerm.count { it.inGpa && it.targetGrade == null }
                 Text(
                     buildString {
-                        append("Tính theo điểm chữ mục tiêu của ${inTerm.count { it.inGpa && it.targetGrade != null }} môn")
-                        if (noTarget > 0) append(" · $noTarget môn chưa đặt mục tiêu")
+                        append(tr("Tính theo điểm chữ mục tiêu của ${inTerm.count { it.inGpa && it.targetGrade != null }} môn", "Based on target grades of ${inTerm.count { it.inGpa && it.targetGrade != null }} courses"))
+                        if (noTarget > 0) append(tr(" · $noTarget môn chưa đặt mục tiêu", " · $noTarget without a target"))
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 if (real != null) {
                     Text(
-                        "GPA thực tế hiện tại: ${fmt2(real)}" +
-                            (if (mixed != null && mixed != real) " · nếu các môn còn lại đạt mục tiêu: ${fmt2(mixed)}" else ""),
+                        tr("GPA thực tế hiện tại: ", "Current actual GPA: ") + fmt2(real) +
+                            (if (mixed != null && mixed != real) tr(" · nếu các môn còn lại đạt mục tiêu: ", " · if the rest hit targets: ") + fmt2(mixed) else ""),
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
                 if (term == ALL) HorizontalDivider(Modifier.padding(vertical = 4.dp))
             }
-            if (shown.isEmpty()) Text("Chưa có môn học nào.")
+            if (shown.isEmpty()) Text(tr("Chưa có môn học nào.", "No courses yet."))
         }
     }
 }
@@ -266,14 +272,14 @@ private fun CourseHeader(c: Course, showTerm: Boolean, badge: Grade?, badgeLabel
         Column(Modifier.weight(1f)) {
             Text(c.name, style = MaterialTheme.typography.titleMedium)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(vertical = 2.dp)) {
-                Tag("${c.credits} tín chỉ", MaterialTheme.colorScheme.primary)
-                if (c.hasLab) Tag("🧪 Có thí nghiệm", MaterialTheme.colorScheme.tertiary)
+                Tag(tr("${c.credits} tín chỉ", "${c.credits} credits"), MaterialTheme.colorScheme.primary)
+                if (c.hasLab) Tag(tr("🧪 Có thí nghiệm", "🧪 Has lab"), MaterialTheme.colorScheme.tertiary)
             }
             Text(
                 buildString {
                     if (showTerm) append("${c.term} · ")
-                    append(if (c.weight >= 1.0) "Chỉ cuối kỳ" else "QT ${Math.round((1 - c.weight) * 100)}% – CK ${Math.round(c.weight * 100)}%")
-                    if (!c.inGpa) append(" · không tính GPA")
+                    append(if (c.weight >= 1.0) tr("Chỉ cuối kỳ", "Final only") else tr("QT", "Coursework") + " ${Math.round((1 - c.weight) * 100)}% – " + tr("CK", "Final") + " ${Math.round(c.weight * 100)}%")
+                    if (!c.inGpa) append(tr(" · không tính GPA", " · not in GPA"))
                 },
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -283,7 +289,7 @@ private fun CourseHeader(c: Course, showTerm: Boolean, badge: Grade?, badgeLabel
             Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(badgeLabel, style = MaterialTheme.typography.labelSmall, color = gradeColor(badge))
                 Text(badge?.letter ?: "—", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = gradeColor(badge))
-                Text(badge?.let { "hệ 4: ${fmtScore(it.point)}" } ?: "", style = MaterialTheme.typography.labelSmall, color = gradeColor(badge))
+                Text(badge?.let { tr("hệ 4: ", "4-pt: ") + fmtScore(it.point) } ?: "", style = MaterialTheme.typography.labelSmall, color = gradeColor(badge))
             }
         }
     }
@@ -310,7 +316,7 @@ private fun LabRow(c: Course, onChange: (Course) -> Unit) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
             val done = (0 until LAB_SESSIONS).count { c.labSession(it) }
             Text(
-                "🧪 Thí nghiệm: $done/$LAB_SESSIONS buổi" + if (c.labPassed) " · ✓ Đã pass" else "",
+                tr("🧪 Thí nghiệm: $done/$LAB_SESSIONS buổi", "🧪 Lab: $done/$LAB_SESSIONS sessions") + if (c.labPassed) tr(" · ✓ Đã pass", " · ✓ Passed") else "",
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(start = 4.dp, top = 2.dp),
@@ -319,7 +325,7 @@ private fun LabRow(c: Course, onChange: (Course) -> Unit) {
                 (0 until LAB_SESSIONS).forEach { i ->
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                         Checkbox(checked = c.labSession(i), onCheckedChange = { onChange(c.withLabSession(i, it)) })
-                        Text("Buổi ${i + 1}", style = MaterialTheme.typography.bodySmall)
+                        Text(tr("Buổi", "Session") + " ${i + 1}", style = MaterialTheme.typography.bodySmall)
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
@@ -342,23 +348,23 @@ private fun OfficialCard(c: Course, showTerm: Boolean, onChange: (Course) -> Uni
     val g = c.grade
     Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).clickable(onClick = onClick)) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            CourseHeader(c, showTerm, g, "Điểm chữ")
+            CourseHeader(c, showTerm, g, tr("Điểm chữ", "Letter"))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ScoreBox("Quá trình", if (c.weight >= 1.0) "—" else c.process?.let { fmtScore(it) } ?: "?", Modifier.weight(1f))
-                ScoreBox("Cuối kỳ", c.final?.let { fmtScore(it) } ?: "?", Modifier.weight(1f))
-                ScoreBox("Điểm HP", c.score?.let { fmtScore(it) } ?: "?", Modifier.weight(1f), bold = true)
-                ScoreBox("Điểm chữ", g?.letter ?: "?", Modifier.weight(1f), bold = true, color = gradeColor(g))
+                ScoreBox(tr("Quá trình", "Coursework"), if (c.weight >= 1.0) "—" else c.process?.let { fmtScore(it) } ?: "?", Modifier.weight(1f))
+                ScoreBox(tr("Cuối kỳ", "Final"), c.final?.let { fmtScore(it) } ?: "?", Modifier.weight(1f))
+                ScoreBox(tr("Điểm HP", "Score"), c.score?.let { fmtScore(it) } ?: "?", Modifier.weight(1f), bold = true)
+                ScoreBox(tr("Điểm chữ", "Letter"), g?.letter ?: "?", Modifier.weight(1f), bold = true, color = gradeColor(g))
             }
             LabRow(c, onChange)
             if (c.failedComponent) {
-                Text("⚠️ Có điểm thành phần dưới 3 (điểm liệt) → F", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                Text(tr("⚠️ Có điểm thành phần dưới 3 (điểm liệt) → F", "⚠️ A component is below 3 (fail mark) → F"), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
             c.targetGrade?.let { t ->
                 Text(
                     when {
-                        g == null -> "🎯 Mục tiêu ${t.letter}"
-                        g.point >= t.point && g.letter != "F" -> "🎯 Mục tiêu ${t.letter} – ✓ đã đạt"
-                        else -> "🎯 Mục tiêu ${t.letter} – ✗ chưa đạt"
+                        g == null -> tr("🎯 Mục tiêu ", "🎯 Target ") + t.letter
+                        g.point >= t.point && g.letter != "F" -> tr("🎯 Mục tiêu ${t.letter} – ✓ đã đạt", "🎯 Target ${t.letter} – ✓ reached")
+                        else -> tr("🎯 Mục tiêu ${t.letter} – ✗ chưa đạt", "🎯 Target ${t.letter} – ✗ not reached")
                     },
                     style = MaterialTheme.typography.bodySmall,
                 )
@@ -374,23 +380,23 @@ private fun TargetCard(c: Course, showTerm: Boolean, onChange: (Course) -> Unit,
     val g = c.grade
     Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).clickable(onClick = onClick)) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            CourseHeader(c, showTerm, t, "Mục tiêu")
+            CourseHeader(c, showTerm, t, tr("Mục tiêu", "Target"))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ScoreBox("QT mục tiêu", if (c.weight >= 1.0) "—" else c.targetProcess?.let { fmtScore(it) } ?: "?", Modifier.weight(1f))
-                ScoreBox("CK mục tiêu", c.targetFinal?.let { fmtScore(it) } ?: "?", Modifier.weight(1f))
-                ScoreBox("HP mục tiêu", c.targetScore?.let { fmtScore(it) } ?: "?", Modifier.weight(1f), bold = true)
-                ScoreBox("Chữ", t?.letter ?: "?", Modifier.weight(1f), bold = true, color = gradeColor(t))
+                ScoreBox(tr("QT mục tiêu", "Target CW"), if (c.weight >= 1.0) "—" else c.targetProcess?.let { fmtScore(it) } ?: "?", Modifier.weight(1f))
+                ScoreBox(tr("CK mục tiêu", "Target final"), c.targetFinal?.let { fmtScore(it) } ?: "?", Modifier.weight(1f))
+                ScoreBox(tr("HP mục tiêu", "Target score"), c.targetScore?.let { fmtScore(it) } ?: "?", Modifier.weight(1f), bold = true)
+                ScoreBox(tr("Chữ", "Letter"), t?.letter ?: "?", Modifier.weight(1f), bold = true, color = gradeColor(t))
             }
             val status = when {
-                t == null -> "Chưa đặt mục tiêu – chạm để đặt"
-                g != null -> if (g.point >= t.point && g.letter != "F") "✓ Thực tế ${g.letter} – đã đạt mục tiêu"
-                else "✗ Thực tế ${g.letter} – chưa đạt mục tiêu"
+                t == null -> tr("Chưa đặt mục tiêu – chạm để đặt", "No target – tap to set")
+                g != null -> if (g.point >= t.point && g.letter != "F") tr("✓ Thực tế ${g.letter} – đã đạt mục tiêu", "✓ Actual ${g.letter} – target reached")
+                else tr("✗ Thực tế ${g.letter} – chưa đạt mục tiêu", "✗ Actual ${g.letter} – target not reached")
                 else -> {
                     val need = c.neededFinal()
                     when {
-                        need == null -> "Nhập điểm QT chính thức để biết cần bao nhiêu điểm cuối kỳ"
-                        need > 10.0 -> "Với QT hiện tại (${fmtScore(c.process ?: 0.0)}) không thể đạt ${t.letter} 😢"
-                        else -> "Với QT hiện tại ${fmtScore(c.process ?: 0.0)} → cần cuối kỳ ≥ ${fmtScore(need)} để đạt ${t.letter}"
+                        need == null -> tr("Nhập điểm QT chính thức để biết cần bao nhiêu điểm cuối kỳ", "Enter your official coursework score to see the final you need")
+                        need > 10.0 -> tr("Với QT hiện tại (${fmtScore(c.process ?: 0.0)}) không thể đạt ${t.letter} 😢", "With coursework ${fmtScore(c.process ?: 0.0)}, ${t.letter} is out of reach 😢")
+                        else -> tr("Với QT hiện tại ${fmtScore(c.process ?: 0.0)} → cần cuối kỳ ≥ ${fmtScore(need)} để đạt ${t.letter}", "With coursework ${fmtScore(c.process ?: 0.0)} → need final ≥ ${fmtScore(need)} for ${t.letter}")
                     }
                 }
             }
@@ -449,23 +455,23 @@ private fun CourseDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (isNew) "Thêm môn học" else "Sửa môn học") },
+        title = { Text(if (isNew) tr("Thêm môn học", "Add course") else tr("Sửa môn học", "Edit course")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
                     value = name, onValueChange = { name = it; error = null },
-                    label = { Text("Tên môn (vd: Vi xử lý)") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    label = { Text(tr("Tên môn (vd: Vi xử lý)", "Course name (e.g. Microprocessors)")) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
                     value = term, onValueChange = { term = it },
-                    label = { Text("Học kỳ (vd 2026.1)") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    label = { Text(tr("Học kỳ (vd 2026.1)", "Term (e.g. 2026.1)")) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                 )
                 if (terms.isNotEmpty()) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         terms.forEach { t -> FilterChip(selected = term == t, onClick = { term = t }, label = { Text(t) }) }
                     }
                 }
-                Text("Số tín chỉ học phần", style = MaterialTheme.typography.labelLarge)
+                Text(tr("Số tín chỉ học phần", "Credits"), style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     (1..5).forEach { n ->
                         FilterChip(selected = credits == "$n", onClick = { credits = "$n" }, label = { Text("$n") })
@@ -478,66 +484,66 @@ private fun CourseDialog(
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("🧪 Có thí nghiệm")
+                        Text(tr("🧪 Có thí nghiệm", "🧪 Has lab"))
                         Text(
-                            "Hiện 3 ô tích cho 3 buổi và ô Pass trên thẻ môn",
+                            tr("Hiện 3 ô tích cho 3 buổi và ô Pass trên thẻ môn", "Shows 3 session checkboxes and a Pass box on the course card"),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                     Switch(checked = hasLab, onCheckedChange = { hasLab = it })
                 }
-                Text("Trọng số (quá trình – cuối kỳ)", style = MaterialTheme.typography.labelLarge)
+                Text(tr("Trọng số (quá trình – cuối kỳ)", "Weight (coursework – final)"), style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(0.5, 0.6, 0.7, 0.8, 1.0).forEach { w ->
                         FilterChip(
                             selected = weight == w,
                             onClick = { weight = w },
-                            label = { Text(if (w >= 1.0) "Chỉ CK" else "${Math.round((1 - w) * 10)}–${Math.round(w * 10)}") },
+                            label = { Text(if (w >= 1.0) tr("Chỉ CK", "Final only") else "${Math.round((1 - w) * 10)}–${Math.round(w * 10)}") },
                         )
                     }
                 }
                 HorizontalDivider()
-                Text("📋 Điểm chính thức", style = MaterialTheme.typography.titleSmall)
+                Text(tr("📋 Điểm chính thức", "📋 Official scores"), style = MaterialTheme.typography.titleSmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (weight < 1.0) {
                         OutlinedTextField(
                             value = process, onValueChange = { process = cleanScoreInput(it); error = null },
-                            label = { Text("Điểm QT") }, singleLine = true, modifier = Modifier.weight(1f),
+                            label = { Text(tr("Điểm QT", "Coursework")) }, singleLine = true, modifier = Modifier.weight(1f),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         )
                     }
                     OutlinedTextField(
                         value = final, onValueChange = { final = cleanScoreInput(it); error = null },
-                        label = { Text("Điểm CK") }, singleLine = true, modifier = Modifier.weight(1f),
+                        label = { Text(tr("Điểm CK", "Final")) }, singleLine = true, modifier = Modifier.weight(1f),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     )
                 }
                 preview.grade?.let { g ->
                     Text(
-                        "→ Điểm HP ${fmtScore(preview.score!!)} · điểm chữ ${g.letter} · hệ 4: ${fmtScore(g.point)}",
+                        tr("→ Điểm HP ${fmtScore(preview.score!!)} · điểm chữ ${g.letter} · hệ 4: ${fmtScore(g.point)}", "→ Score ${fmtScore(preview.score!!)} · letter ${g.letter} · 4-pt: ${fmtScore(g.point)}"),
                         fontWeight = FontWeight.SemiBold,
                         color = gradeColor(g),
                     )
                 }
                 HorizontalDivider()
-                Text("🎯 Mục tiêu", style = MaterialTheme.typography.titleSmall)
+                Text(tr("🎯 Mục tiêu", "🎯 Target"), style = MaterialTheme.typography.titleSmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (weight < 1.0) {
                         OutlinedTextField(
                             value = tProcess, onValueChange = { tProcess = cleanScoreInput(it); error = null },
-                            label = { Text("QT mục tiêu") }, singleLine = true, modifier = Modifier.weight(1f),
+                            label = { Text(tr("QT mục tiêu", "Target CW")) }, singleLine = true, modifier = Modifier.weight(1f),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         )
                     }
                     OutlinedTextField(
                         value = tFinal, onValueChange = { tFinal = cleanScoreInput(it); error = null },
-                        label = { Text("CK mục tiêu") }, singleLine = true, modifier = Modifier.weight(1f),
+                        label = { Text(tr("CK mục tiêu", "Target final")) }, singleLine = true, modifier = Modifier.weight(1f),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     )
                 }
                 Text(
-                    "Điểm chữ mục tiêu (bỏ trống thì tự quy đổi từ QT/CK mục tiêu)",
+                    tr("Điểm chữ mục tiêu (bỏ trống thì tự quy đổi từ QT/CK mục tiêu)", "Target letter (leave empty to derive from target scores)"),
                     style = MaterialTheme.typography.labelLarge,
                 )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -550,11 +556,11 @@ private fun CourseDialog(
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Tính vào GPA/CPA", Modifier.weight(1f))
+                    Text(tr("Tính vào GPA/CPA", "Count in GPA/CPA"), Modifier.weight(1f))
                     Switch(checked = inGpa, onCheckedChange = { inGpa = it })
                 }
                 Text(
-                    "Tắt cho các môn không tính điểm trung bình (GDTC, GDQP-AN…)",
+                    tr("Tắt cho các môn không tính điểm trung bình (GDTC, GDQP-AN…)", "Turn off for courses not counted in GPA (PE, military training…)"),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -565,25 +571,25 @@ private fun CourseDialog(
                         val tg = preview.targetGrade
                         Text(
                             when {
-                                tg == null -> "Chưa đặt mục tiêu"
+                                tg == null -> tr("Chưa đặt mục tiêu", "No target set")
                                 preview.targetScore != null && target.isEmpty() ->
-                                    "Mục tiêu: HP ${fmtScore(preview.targetScore!!)} → ${tg.letter} (hệ 4: ${fmtScore(tg.point)})"
-                                else -> "Mục tiêu: ${tg.letter} (≥ ${fmtScore(tg.min)}, hệ 4: ${fmtScore(tg.point)})"
+                                    tr("Mục tiêu: HP ${fmtScore(preview.targetScore!!)} → ${tg.letter} (hệ 4: ${fmtScore(tg.point)})", "Target: score ${fmtScore(preview.targetScore!!)} → ${tg.letter} (4-pt: ${fmtScore(tg.point)})")
+                                else -> tr("Mục tiêu: ${tg.letter} (≥ ${fmtScore(tg.min)}, hệ 4: ${fmtScore(tg.point)})", "Target: ${tg.letter} (≥ ${fmtScore(tg.min)}, 4-pt: ${fmtScore(tg.point)})")
                             },
                             fontWeight = FontWeight.SemiBold,
                         )
                         val need = preview.neededFinal()
                         if (preview.grade == null && need != null && tg != null) {
                             Text(
-                                if (need > 10) "Với QT chính thức hiện tại không thể đạt ${tg.letter}"
-                                else "Với QT chính thức hiện tại cần cuối kỳ ≥ ${fmtScore(need)}",
+                                if (need > 10) tr("Với QT chính thức hiện tại không thể đạt ${tg.letter}", "With current coursework, ${tg.letter} is out of reach")
+                                else tr("Với QT chính thức hiện tại cần cuối kỳ ≥ ${fmtScore(need)}", "With current coursework you need final ≥ ${fmtScore(need)}"),
                             )
                         }
-                        if (preview.failedComponent) Text("⚠️ Điểm chính thức có điểm liệt (< 3) → F", color = MaterialTheme.colorScheme.error)
+                        if (preview.failedComponent) Text(tr("⚠️ Điểm chính thức có điểm liệt (< 3) → F", "⚠️ Official scores include a fail mark (< 3) → F"), color = MaterialTheme.colorScheme.error)
                     }
                 }
                 Text(
-                    "Quy đổi: " + GRADES.dropLast(1).joinToString(" · ") { "${it.letter} ≥${fmtScore(it.min)}" } + " · F <4",
+                    tr("Quy đổi: ", "Scale: ") + GRADES.dropLast(1).joinToString(" · ") { "${it.letter} ≥${fmtScore(it.min)}" } + " · F <4",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -596,13 +602,13 @@ private fun CourseDialog(
                 val f = parseScore(final)
                 val cr = credits.toIntOrNull() ?: 0
                 error = when {
-                    name.isBlank() -> "Nhập tên môn"
-                    term.isBlank() -> "Nhập học kỳ"
-                    cr <= 0 -> "Số tín chỉ phải > 0"
-                    process.isNotBlank() && (p == null || p > 10) -> "Điểm QT phải từ 0 đến 10"
-                    final.isNotBlank() && (f == null || f > 10) -> "Điểm CK phải từ 0 đến 10"
-                    tProcess.isNotBlank() && (parseScore(tProcess) ?: 99.0) > 10 -> "QT mục tiêu phải từ 0 đến 10"
-                    tFinal.isNotBlank() && (parseScore(tFinal) ?: 99.0) > 10 -> "CK mục tiêu phải từ 0 đến 10"
+                    name.isBlank() -> tr("Nhập tên môn", "Enter a course name")
+                    term.isBlank() -> tr("Nhập học kỳ", "Enter a term")
+                    cr <= 0 -> tr("Số tín chỉ phải > 0", "Credits must be > 0")
+                    process.isNotBlank() && (p == null || p > 10) -> tr("Điểm QT phải từ 0 đến 10", "Coursework must be 0–10")
+                    final.isNotBlank() && (f == null || f > 10) -> tr("Điểm CK phải từ 0 đến 10", "Final must be 0–10")
+                    tProcess.isNotBlank() && (parseScore(tProcess) ?: 99.0) > 10 -> tr("QT mục tiêu phải từ 0 đến 10", "Target coursework must be 0–10")
+                    tFinal.isNotBlank() && (parseScore(tFinal) ?: 99.0) > 10 -> tr("CK mục tiêu phải từ 0 đến 10", "Target final must be 0–10")
                     else -> null
                 }
                 if (error == null) {
