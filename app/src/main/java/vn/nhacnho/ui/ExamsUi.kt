@@ -181,8 +181,13 @@ private fun ExamHeader(term: String, total: Int, next: ExamEntry?, left: Int, no
         Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = EXAM_PINK, contentColor = Color(0xFF3E2723)),
     ) {
-        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.foundation.Image(
+                androidx.compose.ui.res.painterResource(vn.nhacnho.R.drawable.banner_exam_study), null,
+                Modifier.size(92.dp).clip(RoundedCornerShape(16.dp)),
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+            )
+            Column(Modifier.weight(1f).padding(horizontal = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     tr("Thi cuối kỳ ${term.ifEmpty { "?" }}", "Final exams ${term.ifEmpty { "?" }}"),
                     style = MaterialTheme.typography.labelLarge,

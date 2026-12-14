@@ -122,6 +122,7 @@ enum class Section(val icon: String, private val vi: String, private val en: Str
     EXPENSES("💸", "Chi tiêu", "Expenses"),
     STUDY("🎓", "Kết quả học tập", "Grades"),
     DRL("🏅", "Điểm rèn luyện", "Conduct score"),
+    WISHES("🪷", "Điều ước", "Wishes"),
     RECORDER("🎙", "Ghi âm", "Recorder"),
     CALC("🧮", "Máy tính", "Calculator"),
     TRASH("🗑", "Thùng rác", "Trash");
@@ -140,6 +141,7 @@ enum class Section(val icon: String, private val vi: String, private val en: Str
             RECORDER -> vn.nhacnho.R.drawable.ic_sec_recorder
             EXPENSES -> vn.nhacnho.R.drawable.ic_sec_expenses
             DRL -> vn.nhacnho.R.drawable.ic_sec_drl
+            WISHES -> vn.nhacnho.R.drawable.ic_sec_wishes
             else -> null
         }
 
@@ -306,6 +308,7 @@ fun MainScreen(resumeTick: Int, openId: Int, onOpenHandled: () -> Unit) {
                     Section.CALC -> CalculatorScreen()
                     Section.CLASSES -> ClassesScreen(classesTab) { classesTab = it }
                     Section.EXAMS -> ExamsScreen()
+                    Section.WISHES -> WishesScreen()
                     Section.CALENDAR -> CalendarScreen(
                         day = calDay,
                         onDayChange = { calDay = it },

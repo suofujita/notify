@@ -364,7 +364,7 @@ fun EditDialog(
 private fun hasMic(ctx: Context) =
     ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
-private fun pickDate(ctx: Context, current: Long, onPicked: (Long) -> Unit) {
+internal fun pickDate(ctx: Context, current: Long, onPicked: (Long) -> Unit) {
     val c = Calendar.getInstance().apply { timeInMillis = current }
     DatePickerDialog(
         ctx,
