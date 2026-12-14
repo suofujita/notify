@@ -109,6 +109,7 @@ fun ExpensesScreen(onDelete: (Expense) -> Unit) {
     var day by rememberSaveable { mutableStateOf(dayKey(System.currentTimeMillis())) }
     var month by rememberSaveable { mutableStateOf(monthOf(dayKey(System.currentTimeMillis()))) }
     var editing by remember { mutableStateOf<Expense?>(null) }
+    var openCat by rememberSaveable { mutableStateOf<String?>(null) } // loại đang mở trong "Theo loại"
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
@@ -242,17 +243,53 @@ fun ExpensesScreen(onDelete: (Expense) -> Unit) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                    if (byCat.isNotEmpty()) {
+                        Text(
+                            tr("Chạm vào một loại để xem các khoản chi của loại đó", "Tap a category to see its expenses"),
+                            Modifier.padding(horizontal = 16.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     byCat.forEach { (cat, sum) ->
                         val frac = if (total > 0) sum.toFloat() / total else 0f
-                        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+                        val open = openCat == cat
+                        Column(
+                            Modifier.fillMaxWidth()
+                                .clickable { openCat = if (open) null else cat }
+                                .padding(horizontal = 16.dp, vertical = 6.dp),
+                        ) {
                             Row {
-                                Text(vn.nhacnho.categoryLabel(cat), Modifier.weight(1f))
+                                Text((if (open) "▾ " else "▸ ") + vn.nhacnho.categoryLabel(cat), Modifier.weight(1f))
                                 Text("${vnd(sum)} · ${(frac * 100).toInt()}%", style = MaterialTheme.typography.labelLarge)
                             }
                             LinearProgressIndicator(
                                 progress = { frac },
                                 modifier = Modifier.fillMaxWidth().height(8.dp).padding(top = 4.dp),
                             )
+                            if (open) {
+                                val rows = inMonth.filter { it.category == cat }
+                                    .sortedWith(compareByDescending<Expense> { it.day }.thenByDescending { it.createdAt })
+                                Text(
+                                    tr("${rows.size} khoản", "${rows.size} expenses"),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(top = 4.dp),
+                                )
+                                rows.forEach { e ->
+                                    Row(
+                                        Modifier.fillMaxWidth().clickable { editing = e }.padding(start = 12.dp, top = 6.dp, bottom = 2.dp),
+                                    ) {
+                                        Text(
+                                            e.day.substring(8, 10) + "/" + e.day.substring(5, 7) +
+                                                (if (e.note.isNotBlank()) " · ${e.note}" else ""),
+                                            Modifier.weight(1f),
+                                            style = MaterialTheme.typography.bodySmall,
+                                        )
+                                        Text(vnd(e.amount), style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -364,6 +401,11 @@ private fun ExpenseDialog(
     var error by remember { mutableStateOf<String?>(null) }
     val isNew = initial.id == 0
     val value = amount.toLongOrNull() ?: 0L
+    val custom by vn.nhacnho.ExpenseCats.custom(ctx).collectAsState()
+    val cats = vn.nhacnho.ExpenseCats.all(custom.orEmpty()).let { if (initial.category in it) it else it + initial.category }
+    var adding by remember { mutableStateOf(false) }
+    var newEmoji by remember { mutableStateOf("") }
+    var newName by remember { mutableStateOf("") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -389,9 +431,47 @@ private fun ExpenseDialog(
                 }
                 Text(tr("Loại", "Category"), style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    EXPENSE_CATEGORIES.forEach { c ->
+                    cats.forEach { c ->
                         FilterChip(selected = category == c, onClick = { category = c }, label = { Text(vn.nhacnho.categoryLabel(c)) })
                     }
+                    AssistChip(onClick = { adding = !adding }, label = { Text(tr("＋ Loại mới", "＋ New category")) })
+                }
+                if (adding) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedTextField(
+                            value = newEmoji,
+                            onValueChange = { newEmoji = it.take(4) },
+                            label = { Text("Emoji") },
+                            placeholder = { Text("☕") },
+                            singleLine = true,
+                            modifier = Modifier.width(76.dp),
+                        )
+                        OutlinedTextField(
+                            value = newName,
+                            onValueChange = { newName = it.take(30) },
+                            label = { Text(tr("Tên loại", "Name")) },
+                            placeholder = { Text(tr("Cà phê", "Coffee")) },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    TextButton(onClick = {
+                        vn.nhacnho.ExpenseCats.add(ctx, newEmoji, newName)?.let {
+                            category = it
+                            newEmoji = ""
+                            newName = ""
+                            adding = false
+                        }
+                    }, enabled = newName.isNotBlank()) { Text(tr("Thêm loại", "Add category")) }
+                }
+                if (category in custom.orEmpty()) {
+                    TextButton(
+                        onClick = {
+                            vn.nhacnho.ExpenseCats.remove(ctx, category)
+                            if (isNew) category = EXPENSE_CATEGORIES.first()
+                        },
+                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    ) { Text(tr("Bỏ loại \"$category\" khỏi danh sách", "Remove \"$category\" from the list")) }
                 }
                 OutlinedTextField(
                     value = note,

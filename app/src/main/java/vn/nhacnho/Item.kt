@@ -241,6 +241,47 @@ val EXPENSE_CATEGORIES = listOf("🍜 Ăn uống", "🛵 Đi lại", "📚 Học
 
 private val EXPENSE_CATEGORIES_EN = listOf("🍜 Food", "🛵 Transport", "📚 Study", "🛒 Shopping", "🐱 Pets", "💡 Bills", "🎮 Fun", "📦 Other")
 
+/**
+ * Loại chi tiêu tự thêm (vd "☕ Cà phê", "🎁 Quà"). Lưu trong máy; loại mặc định ở [EXPENSE_CATEGORIES]
+ * không xoá được. Xoá một loại tự thêm không đổi các khoản chi cũ (vẫn giữ tên loại đó).
+ */
+object ExpenseCats {
+    private const val KEY = "expense_custom_cats"
+    private val _custom = kotlinx.coroutines.flow.MutableStateFlow<List<String>?>(null)
+
+    private fun prefs(ctx: android.content.Context) =
+        ctx.applicationContext.getSharedPreferences("settings", android.content.Context.MODE_PRIVATE)
+
+    fun custom(ctx: android.content.Context): kotlinx.coroutines.flow.StateFlow<List<String>?> {
+        if (_custom.value == null) {
+            val arr = runCatching { JSONArray(prefs(ctx).getString(KEY, "[]")) }.getOrElse { JSONArray() }
+            _custom.value = (0 until arr.length()).map { arr.getString(it) }
+        }
+        return _custom
+    }
+
+    private fun save(ctx: android.content.Context, list: List<String>) {
+        _custom.value = list
+        prefs(ctx).edit().putString(KEY, JSONArray(list).toString()).apply()
+    }
+
+    /** Thêm loại mới; trả về tên đã chuẩn hoá (thêm emoji 🏷 nếu chưa có). */
+    fun add(ctx: android.content.Context, emoji: String, name: String): String? {
+        val n = name.trim()
+        if (n.isEmpty()) return null
+        val e = emoji.trim().ifEmpty { "🏷" }
+        val full = "$e $n"
+        val cur = custom(ctx).value.orEmpty()
+        if (full !in cur && full !in EXPENSE_CATEGORIES) save(ctx, cur + full)
+        return full
+    }
+
+    fun remove(ctx: android.content.Context, c: String) = save(ctx, custom(ctx).value.orEmpty() - c)
+
+    /** Mặc định (trừ "Khác") + tự thêm + "Khác" ở cuối. */
+    fun all(custom: List<String>): List<String> = EXPENSE_CATEGORIES.dropLast(1) + custom + EXPENSE_CATEGORIES.last()
+}
+
 /** Tên danh mục chi tiêu để hiển thị (dữ liệu vẫn lưu bằng tên tiếng Việt). */
 fun categoryLabel(c: String): String {
     if (!Lang.isEn) return c

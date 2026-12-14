@@ -111,6 +111,8 @@ fun relative(target: Long, now: Long): String {
 /** Các mục trong menu ☰. */
 enum class Section(val icon: String, private val vi: String, private val en: String) {
     HOME("🏠", "Trang chủ", "Home"),
+    CHAT("🤖", "Chat với AI", "AI chat"),
+    FB("📨", "Thông báo Facebook", "Facebook alerts"),
     CALENDAR("🗓", "Lịch", "Calendar"),
     CLASSES("📚", "Lịch học", "Classes"),
     EXAMS("📝", "Lịch thi", "Exams"),
@@ -179,6 +181,9 @@ fun MainScreen(resumeTick: Int, openId: Int, onOpenHandled: () -> Unit) {
         allTasks.count { it.inTrash } + allNotes.count { it.inTrash } + allExpenses.count { it.inTrash } +
         allDrl.count { it.inTrash } + allCourses.count { it.inTrash }
     val todoCount = allTasks.count { !it.inTrash && !it.done }
+    LaunchedEffect(Unit) { vn.nhacnho.FbStore.load(ctx) }
+    val fbList by vn.nhacnho.FbStore.list.collectAsState()
+    val fbUnread = fbList.count { !it.read }
 
     /** Xoá → vào thùng rác, kèm nút Hoàn tác. */
     fun undoable(label: String, restore: () -> Unit) {
@@ -252,6 +257,7 @@ fun MainScreen(resumeTick: Int, openId: Int, onOpenHandled: () -> Unit) {
                             when {
                                 s == Section.TASKS && todoCount > 0 -> Text("$todoCount")
                                 s == Section.TRASH && trashCount > 0 -> Text("$trashCount")
+                                s == Section.FB && fbUnread > 0 -> Text("$fbUnread")
                             }
                         },
                         selected = section == s,
@@ -320,6 +326,8 @@ fun MainScreen(resumeTick: Int, openId: Int, onOpenHandled: () -> Unit) {
                         onOpen = { section = it },
                     )
                     Section.TRASH -> TrashScreen()
+                    Section.CHAT -> ChatScreen()
+                    Section.FB -> FbScreen(resumeTick)
                     Section.RECORDER -> RecorderScreen(onDelete = { rec ->
                         ItemManager.trash(ctx, rec)
                         undoable(rec.name) { ItemManager.restore(ctx, rec) }

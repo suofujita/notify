@@ -109,6 +109,12 @@ object Media {
         null
     }
 
+    /** File tạm cho ảnh chụp bằng camera, kèm Uri để đưa cho app Camera ghi vào. */
+    fun newCameraTarget(ctx: Context): Pair<File, Uri> {
+        val f = File(dir(ctx, "camera_tmp"), "cam_${UUID.randomUUID()}.jpg")
+        return f to uriFor(ctx, f.absolutePath)
+    }
+
     private fun uriFor(ctx: Context, path: String): Uri =
         FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", File(path))
 

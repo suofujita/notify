@@ -8,7 +8,9 @@ Mở menu **☰** ở góc trái để chuyển giữa các mục:
 
 | Mục | Làm được gì |
 |---|---|
-| 🏠 Trang chủ | Chú mèo tự vẽ: chớp mắt, vẫy đuôi; **chạm là kêu meo, giữ lâu là rừ rừ**, có nút tắt tiếng. Nút **🐾 Dùng tiếng mèo nhà mình**: chọn bản ghi trong mục Ghi âm hoặc file âm thanh, mèo sẽ kêu bằng tiếng thật. Đổi được sang ảnh mèo nhà bạn. Bên dưới là tóm tắt trong ngày, GPA/CPA, ĐRL |
+| 🏠 Trang chủ | Chú mèo tự vẽ: chớp mắt, vẫy đuôi; **chạm là kêu meo, giữ lâu là rừ rừ**, có nút tắt tiếng. Nút **🐾 Dùng tiếng mèo nhà mình**: chọn bản ghi trong mục Ghi âm hoặc file âm thanh, mèo sẽ kêu bằng tiếng thật. Đổi được sang ảnh mèo nhà bạn. Hai **lối tắt**: 📷 **Chụp ảnh** (mở camera, ảnh lưu vào Ghi chú ngày hôm nay) và 📝 **Ghi chú nhanh**. Bên dưới là tóm tắt trong ngày, GPA/CPA, ĐRL |
+| 🤖 Chat với AI | Trò chuyện với **Claude** (Anthropic). Bấm ⚙ dán API key của bạn (tạo ở platform.claude.com), chọn model Opus 5.5 / Sonnet 5.5 / Haiku 5.5. Câu trả lời hiện dần khi Claude đang viết, có nút Dừng; giữ lâu một tin để chép. Key và lịch sử chat chỉ lưu trong máy |
+| 📨 Thông báo Facebook | Gom thông báo **Facebook** và **Messenger** gửi tới máy vào một danh sách theo ngày, lọc theo app, chạm để xem đầy đủ và mở app. Cần bật **Quyền truy cập thông báo** cho app (có nút mở cài đặt). Chỉ lưu thông báo của Facebook/Messenger, tối đa 500 cái |
 | 🗓 Lịch | Lịch tháng có chấm màu cho ngày có nhắc nhở, sự kiện, sự kiện ĐRL, ghi chú, chi tiêu. Chạm một ngày để xem mọi thứ trong ngày (cả báo thức), chạm dòng để mở; nút + thêm sự kiện vào ngày đang chọn |
 | 📚 Lịch học | Thời khoá biểu kỳ 20261 nạp sẵn (tuần 1 từ 31/08/2026), có cả các buổi đổi/học bù. **Theo ngày**: hôm nay học gì, tích Đi học / Vắng, đếm lên bảng; **Theo môn**: số buổi vắng + ngày vắng, số lần lên bảng + ngày; môn thí nghiệm hiện từng buổi, vắng thì đã làm bù chưa, đủ 3 buổi chưa. **📝 Thi**: lịch thi cuối kỳ 20261 nạp sẵn (lọc từ lịch thi toàn trường theo mã lớp trong TKB), đếm ngược, môn thi sắp tới tô đỏ; nhập lịch thi kỳ mới bằng cách chọn file .txt lịch thi toàn trường hoặc dán vài dòng. **TKB**: chỉnh số tuần, dán thời khoá biểu kỳ mới. Buổi học và môn thi cũng hiện trên 🗓 Lịch và Trang chủ. **Thông báo**: nhắc trước mỗi buổi học (mặc định 15 phút), 21:00 tối hôm trước báo mai học gì (cả buổi đổi / nghỉ); nhắc thi 3 ngày trước và tối hôm trước (20:00), và 60 phút trước giờ thi. Chỉnh được trong tab TKB / Thi |
 | 🔔 Nhắc nhở | Nhắc 1 lần theo giờ, kèm ghi chú, ảnh, file, lời nhắc ghi âm |
@@ -16,7 +18,7 @@ Mở menu **☰** ở góc trái để chuyển giữa các mục:
 | ⏰ Báo thức | Lặp theo thứ, chuông kêu liên tục, hiện toàn màn hình khi khoá máy, Tắt / Báo lại 5 phút |
 | ✅ Việc cần làm | Gõ để thêm, tích là xong (gạch ngang, chuyển xuống dưới), có thanh tiến độ |
 | 📒 Ghi chú ngày | Ghi lại điều khó hiểu trong ngày (chữ + ảnh + file), chuyển ngày ◀ ▶, lọc theo **phân loại** |
-| 💸 Chi tiêu | Ghi khoản chi theo ngày, tổng ngày/tháng; biểu đồ cột theo ngày trong tháng, theo 6 tháng, và tỉ lệ theo loại |
+| 💸 Chi tiêu | Ghi khoản chi theo ngày, tổng ngày/tháng; biểu đồ cột theo ngày trong tháng, theo 6 tháng, và tỉ lệ theo loại. **Tự thêm loại** (＋ Loại mới: emoji + tên, vd ☕ Cà phê), bỏ loại tự thêm; trong tab Theo tháng chạm một loại để xem các khoản chi của loại đó |
 | 🎓 Kết quả học tập | Hai tab. **📋 Điểm chính thức**: QT, CK, điểm học phần, **điểm chữ**, hệ 4, GPA thực tế, CPA, tín chỉ tích lũy, biểu đồ GPA. **🎯 Mục tiêu**: QT mục tiêu, CK mục tiêu, điểm chữ mục tiêu (tự quy đổi từ QT/CK mục tiêu nếu không chọn), **GPA dự kiến của kỳ**, và điểm cuối kỳ cần đạt dựa trên điểm QT chính thức. Theo Quy chế đào tạo ĐHBK Hà Nội 2023 |
 | 🏅 Điểm rèn luyện | Hai tab. **📋 Bảng điểm**: khung iCTSV cố định (5 phần, tổng 100), luôn hiện đủ, mục đạt có ✅, sửa điểm và minh chứng, xoá minh chứng, xếp loại, mục tiêu, biểu đồ. **📅 Sự kiện ĐRL**: hoạt động sắp tham gia (tên, tiêu chí, số điểm, địa điểm, giờ, thứ), **nhắc trước giờ**; tích "đã tham gia" là tự cộng điểm và ghi minh chứng vào tiêu chí. Có **thời gian kết thúc** (hạn nộp minh chứng): app **nhắc trước khi hết hạn** để bổ sung minh chứng, sự kiện sắp hết hạn hiện đỏ ở đầu danh sách; tích "đã nộp minh chứng" để tắt nhắc |
 | 🎙 Ghi âm | Máy ghi âm riêng: vẫn ghi khi tắt màn hình, tạm dừng/tiếp tục; nghe lại có tua và đổi tốc độ 1x/1.5x/2x; đổi tên, chia sẻ, **lưu theo phân loại** |
@@ -27,7 +29,7 @@ Mở menu **☰** ở góc trái để chuyển giữa các mục:
 
 - Kotlin 2.0.21 + Jetpack Compose (Material 3), Android Gradle Plugin 8.7.3, Gradle 8.11.1 (có sẵn `gradlew`).
 - JDK 17. `minSdk 26` (Android 8.0), `targetSdk`/`compileSdk 35`.
-- Không cần mạng, không có tài khoản: mọi dữ liệu lưu trên máy (SharedPreferences dạng JSON, ảnh/file/ghi âm trong bộ nhớ riêng của app).
+- Không có tài khoản: mọi dữ liệu lưu trên máy (SharedPreferences dạng JSON, ảnh/file/ghi âm trong bộ nhớ riêng của app). Chỉ mục Chat với AI dùng mạng (SDK `com.anthropic:anthropic-java`), với API key người dùng tự nhập trong app; **không đưa key vào mã nguồn**.
 
 ## Chạy app
 
@@ -57,6 +59,8 @@ Cho phép **thông báo**. Lần đầu ghi âm, app sẽ xin quyền **micro**.
 - **Báo thức & lời nhắc** (Android 12): để kêu đúng phút.
 - **Hiện toàn màn hình** (Android 14+): để màn báo thức bật lên khi máy đang khoá.
 - **Tắt tối ưu pin**: để thông báo lịch học, lịch thi không bị hệ thống hoãn khi máy đang ngủ.
+
+Mục **📨 Thông báo Facebook** cần bật **Quyền truy cập thông báo** (Cài đặt → Ứng dụng → Quyền truy cập đặc biệt → Truy cập thông báo → Nhắc nhở). Trên Android 13+, nếu mục này bị mờ, vào Cài đặt → Ứng dụng → Nhắc nhở → ⋮ → **Cho phép cài đặt bị hạn chế** rồi bật lại.
 
 Nếu máy tắt nguồn hoặc app bị buộc dừng đúng lúc tới giờ nhắc, lần khởi động máy / mở app kế tiếp sẽ nhắc bù (nhắc nhở trong 24 giờ qua; buổi học / giờ thi chưa bắt đầu).
 
