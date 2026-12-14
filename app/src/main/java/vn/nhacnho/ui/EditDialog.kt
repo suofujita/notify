@@ -171,15 +171,23 @@ fun EditDialog(
         onSave(item)
     }
 
-    AlertDialog(
+    PaperDialog(
+        style = PaperStyle.STICKY,
+        emoji = when (type) {
+            ItemType.REMINDER -> "🔔"
+            ItemType.EVENT -> "📅"
+            ItemType.ALARM -> "⏰"
+        },
+        title = (if (isNew) tr("Thêm ", "Add ") else tr("Sửa ", "Edit ")) + type.label.lowercase(),
+        subtitle = if (type == ItemType.ALARM) null else fmtDate(time),
         onDismissRequest = { if (recorder == null) cancel() },
-        title = { Text((if (isNew) tr("Thêm ", "Add ") else tr("Sửa ", "Edit ")) + type.label.lowercase()) },
-        text = {
+        content = {
             Column(
                 Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 OutlinedTextField(
+                    colors = paperFieldColors(PaperStyle.STICKY),
                     value = title,
                     onValueChange = { title = it; error = null },
                     label = {
@@ -228,6 +236,7 @@ fun EditDialog(
 
                 if (type == ItemType.EVENT) {
                     OutlinedTextField(
+                        colors = paperFieldColors(PaperStyle.STICKY),
                         value = location,
                         onValueChange = { location = it },
                         label = { Text(tr("Địa điểm (tuỳ chọn)", "Location (optional)")) },
@@ -248,6 +257,7 @@ fun EditDialog(
 
                 if (type != ItemType.ALARM) {
                     OutlinedTextField(
+                        colors = paperFieldColors(PaperStyle.STICKY),
                         value = note,
                         onValueChange = { note = it },
                         label = { Text(tr("Ghi chú (tuỳ chọn)", "Note (optional)")) },

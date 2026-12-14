@@ -11,7 +11,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -20,6 +21,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -37,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
@@ -98,9 +101,20 @@ fun NotesScreen(onDelete: (Note) -> Unit) {
                     contentPadding = PaddingValues(start = 12.dp, top = 12.dp, end = 12.dp, bottom = 96.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    items(list, key = { it.id }) { n ->
-                        Card(Modifier.fillMaxWidth().clickable { editing = n }) {
-                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    itemsIndexed(list, key = { _, it -> it.id }) { i, n ->
+                        val paper = NOTE_PAPERS[i % NOTE_PAPERS.size]
+                        Box(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                        Card(
+                            Modifier.fillMaxWidth().clickable { editing = n },
+                            shape = RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp, bottomStart = 4.dp, bottomEnd = 18.dp),
+                            colors = CardDefaults.cardColors(containerColor = paper.first, contentColor = Color(0xFF3E2723)),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                        ) {
+                            Column(
+                                Modifier.linedPaper(paper.second.copy(alpha = 0.35f), spacing = 24.dp, margin = 10.dp)
+                                    .padding(start = 18.dp, top = 16.dp, end = 14.dp, bottom = 14.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
                                 Text(
                                     buildString {
                                         if (filter != null) append(fmtDate(dayToMillis(n.day)) + " · ")
@@ -108,7 +122,7 @@ fun NotesScreen(onDelete: (Note) -> Unit) {
                                         if (n.category.isNotEmpty()) append(" · 🏷 ${n.category}")
                                     },
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = Color(0xFF7A625C),
                                 )
                                 if (n.text.isNotBlank()) {
                                     Text(n.text, maxLines = 8, overflow = TextOverflow.Ellipsis)
@@ -123,6 +137,13 @@ fun NotesScreen(onDelete: (Note) -> Unit) {
                                 }
                                 if (n.docs.isNotEmpty()) DocList(n.docs)
                             }
+                        }
+                        WashiTape(
+                            paper.second,
+                            Modifier.align(Alignment.TopCenter).offset(y = (-10).dp),
+                            width = 72.dp,
+                            angle = if (i % 2 == 0) -5f else 4f,
+                        )
                         }
                     }
                 }
@@ -150,6 +171,14 @@ fun NotesScreen(onDelete: (Note) -> Unit) {
     }
 }
 
+/** Màu giấy note (nền, băng dính) xoay vòng cho từng ghi chú. */
+private val NOTE_PAPERS = listOf(
+    Color(0xFFFFF6D8) to Color(0xFFF2B5BE), // vàng kem · băng hồng
+    Color(0xFFFDEBEE) to Color(0xFF9EC3D6), // hồng phấn · băng xanh
+    Color(0xFFEAF6EC) to Color(0xFFF4C27A), // xanh bạc hà · băng cam
+    Color(0xFFEEF0FB) to Color(0xFFB9A6E0), // tím nhạt · băng tím
+)
+
 @Composable
 private fun NoteDialog(
     initial: Note,
@@ -171,15 +200,19 @@ private fun NoteDialog(
         onDismiss()
     }
 
-    AlertDialog(
+    PaperDialog(
+        style = PaperStyle.LINED,
+        emoji = "📒",
+        title = if (isNew) tr("Ghi chú mới", "New note") else tr("Sửa ghi chú", "Edit note"),
+        subtitle = fmtDate(dayToMillis(initial.day)),
         onDismissRequest = cancel,
-        title = { Text((if (isNew) tr("Ghi chú ", "Note ") else tr("Sửa ghi chú ", "Edit note ")) + fmtDate(dayToMillis(initial.day))) },
-        text = {
+        content = {
             Column(
                 Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 OutlinedTextField(
+                    colors = paperFieldColors(PaperStyle.LINED),
                     value = text,
                     onValueChange = { text = it; error = null },
                     label = { Text(tr("Điều gì khó hiểu / cần nhớ?", "What puzzled you / to remember?")) },
