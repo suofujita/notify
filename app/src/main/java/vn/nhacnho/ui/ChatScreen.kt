@@ -57,12 +57,12 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import vn.nhacnho.AiChat
-import vn.nhacnho.CLAUDE_MODELS
+import vn.nhacnho.GEMINI_MODELS
 import vn.nhacnho.ChatError
 import vn.nhacnho.ChatMsg
 import vn.nhacnho.tr
 
-/** Mục "Chat với AI": trò chuyện với Claude bằng API key của chính mình. */
+/** Mục "Chat với AI": trò chuyện với Gemini (gói miễn phí) bằng API key của chính mình. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ChatScreen() {
@@ -124,7 +124,7 @@ fun ChatScreen() {
         ) {
             SectionIcon(Section.CHAT, 36.dp)
             Text(
-                CLAUDE_MODELS.firstOrNull { it.first == model }?.second ?: model,
+                GEMINI_MODELS.firstOrNull { it.first == model }?.second ?: model,
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 8.dp).weight(1f),
@@ -148,11 +148,11 @@ fun ChatScreen() {
                     Text(
                         if (apiKey.isBlank()) {
                             tr(
-                                "Để chat với Claude, bấm ⚙ và dán API key của bạn.\nKey chỉ lưu trong máy này.",
-                                "To chat with Claude, tap ⚙ and paste your API key.\nThe key stays on this phone.",
+                                "Để chat với Gemini (miễn phí), bấm ⚙ và dán API key lấy ở aistudio.google.com.\nKey chỉ lưu trong máy này.",
+                                "To chat with Gemini (free), tap ⚙ and paste an API key from aistudio.google.com.\nThe key stays on this phone.",
                             )
                         } else {
-                            tr("Hỏi Claude bất cứ điều gì: giải bài, tóm tắt, dịch, lên kế hoạch học…", "Ask Claude anything: homework, summaries, translations, study plans…")
+                            tr("Hỏi Gemini bất cứ điều gì: giải bài, tóm tắt, dịch, lên kế hoạch học…", "Ask Gemini anything: homework, summaries, translations, study plans…")
                         },
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
@@ -176,7 +176,7 @@ fun ChatScreen() {
                             if (s.isEmpty()) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                                    Text(tr("  Claude đang nghĩ…", "  Claude is thinking…"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(tr("  Gemini đang nghĩ…", "  Gemini is thinking…"), color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             } else {
                                 Bubble(false, s) {}
@@ -202,13 +202,13 @@ fun ChatScreen() {
             OutlinedTextField(
                 value = input,
                 onValueChange = { input = it },
-                placeholder = { Text(tr("Nhắn cho Claude…", "Message Claude…")) },
+                placeholder = { Text(tr("Nhắn cho Gemini…", "Message Gemini…")) },
                 maxLines = 5,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
                 modifier = Modifier.weight(1f),
             )
             if (busy) {
-                TextButton(onClick = { job?.cancel() }) { Text(tr("■ Dừng", "■ Stop")) }
+                TextButton(onClick = { AiChat.cancel(); job?.cancel() }) { Text(tr("■ Dừng", "■ Stop")) }
             } else {
                 TextButton(onClick = { send() }, enabled = input.isNotBlank()) { Text(tr("Gửi", "Send")) }
             }
@@ -278,6 +278,10 @@ private fun ChatSettingsDialog(
     val ctx = LocalContext.current
     var key by remember { mutableStateOf(apiKey) }
     var m by remember { mutableStateOf(model) }
+    var loaded by remember { mutableStateOf(listOf<String>()) }
+    var loading by remember { mutableStateOf(false) }
+    var listError by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(tr("Cài đặt Chat AI", "AI chat settings")) },
@@ -286,8 +290,8 @@ private fun ChatSettingsDialog(
                 OutlinedTextField(
                     value = key,
                     onValueChange = { key = it.trim() },
-                    label = { Text("Anthropic API key") },
-                    placeholder = { Text("sk-ant-…") },
+                    label = { Text("Gemini API key") },
+                    placeholder = { Text("AIza…") },
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
@@ -295,31 +299,50 @@ private fun ChatSettingsDialog(
                 )
                 Text(
                     tr(
-                        "Tạo key ở platform.claude.com → API keys. Key chỉ lưu trong máy này, không gửi đi đâu ngoài Anthropic. Mỗi tin nhắn tính phí vào tài khoản API của bạn.",
-                        "Create a key at platform.claude.com → API keys. It's stored only on this phone and sent only to Anthropic. Messages are billed to your API account.",
+                        "Lấy key miễn phí: mở aistudio.google.com, đăng nhập Google, bấm \"Get API key\" → \"Create API key\", rồi chép và dán vào đây. Gói miễn phí không cần thẻ, chỉ giới hạn số lượt mỗi phút/ngày. Key chỉ lưu trong máy này và chỉ gửi tới Google.",
+                        "Get a free key: open aistudio.google.com, sign in with Google, tap \"Get API key\" → \"Create API key\", then copy and paste it here. The free tier needs no card, only per-minute/day limits. The key stays on this phone and is sent only to Google.",
                     ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 TextButton(onClick = {
-                    runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://platform.claude.com/settings/keys"))) }
+                    runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/apikey"))) }
                 }) { Text(tr("Mở trang lấy key ↗", "Open key page ↗")) }
                 Text(tr("Model", "Model"), style = MaterialTheme.typography.labelLarge)
-                CLAUDE_MODELS.forEach { (id, name) ->
+                val choices = (GEMINI_MODELS.map { it.first } + loaded + listOf(m)).distinct()
+                choices.forEach { id ->
                     FilterChip(
                         selected = m == id,
                         onClick = { m = id },
                         label = {
                             Text(
-                                name + when (id) {
-                                    "claude-opus-5-5" -> tr(" · thông minh nhất", " · smartest")
-                                    "claude-sonnet-5-5" -> tr(" · nhanh, rẻ hơn", " · faster, cheaper")
-                                    else -> tr(" · nhanh nhất, rẻ nhất", " · fastest, cheapest")
+                                (GEMINI_MODELS.firstOrNull { it.first == id }?.second ?: id) + when (id) {
+                                    GEMINI_MODELS[0].first -> tr(" · mặc định", " · default")
+                                    GEMINI_MODELS[2].first -> tr(" · nhanh, nhiều lượt hơn", " · fastest, higher limits")
+                                    else -> ""
                                 },
                             )
                         },
                     )
                 }
+                TextButton(
+                    enabled = key.isNotBlank() && !loading,
+                    onClick = {
+                        loading = true
+                        listError = null
+                        scope.launch {
+                            try {
+                                loaded = withContext(Dispatchers.IO) { AiChat.listModels(key) }
+                                if (loaded.isEmpty()) listError = tr("Key này không có model nào để chat.", "No chat models for this key.")
+                            } catch (e: Exception) {
+                                listError = e.message
+                            } finally {
+                                loading = false
+                            }
+                        }
+                    },
+                ) { Text(if (loading) tr("Đang tải…", "Loading…") else tr("Tải danh sách model (kiểm tra key)", "Load model list (test key)")) }
+                listError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             }
         },
         confirmButton = { TextButton(onClick = { onSave(key, m) }) { Text(tr("Lưu", "Save")) } },

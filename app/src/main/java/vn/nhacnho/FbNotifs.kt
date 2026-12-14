@@ -46,6 +46,11 @@ enum class FbApp(val emoji: String, val label: String) {
 val FACEBOOK_PKGS = setOf("com.facebook.katana", "com.facebook.lite")
 val MESSENGER_PKGS = setOf("com.facebook.orca", "com.facebook.mlite")
 
+/** Gói Facebook dùng để gom: 4 app trên + gói Facebook khác (trừ dịch vụ hệ thống của Facebook). */
+fun isFacebookPkg(pkg: String): Boolean =
+    pkg in FACEBOOK_PKGS || pkg in MESSENGER_PKGS ||
+        (pkg.startsWith("com.facebook.") && pkg !in setOf("com.facebook.services", "com.facebook.appmanager", "com.facebook.system"))
+
 /** Lưu các thông báo Facebook đã gom (tối đa [MAX]) trong SharedPreferences. */
 object FbStore {
     private const val PREFS = "fb_notifs"
@@ -96,6 +101,42 @@ object FbStore {
         NotificationManagerCompat.getEnabledListenerPackages(ctx).contains(ctx.packageName)
 
     fun component(ctx: Context) = ComponentName(ctx, FbListenerService::class.java)
+
+    // ---- Chẩn đoán: dịch vụ đọc thông báo có đang chạy và thấy thông báo không ----
+    fun setConnected(ctx: Context, on: Boolean) =
+        prefs(ctx).edit().putLong(if (on) "connected_at" else "disconnected_at", System.currentTimeMillis()).apply()
+
+    fun connectedAt(ctx: Context) = prefs(ctx).getLong("connected_at", 0L)
+    fun disconnectedAt(ctx: Context) = prefs(ctx).getLong("disconnected_at", 0L)
+
+    /** Ghi nhận app vừa gửi thông báo (để xem dịch vụ có nhận được thông báo nào không). */
+    fun noteSeen(ctx: Context, pkg: String) {
+        val p = prefs(ctx)
+        val recent = (listOf(pkg) + p.getString("seen_pkgs", "").orEmpty().split(",").filter { it.isNotBlank() && it != pkg }).take(8)
+        p.edit().putString("seen_pkgs", recent.joinToString(",")).putLong("seen_at", System.currentTimeMillis())
+            .putInt("seen_count", p.getInt("seen_count", 0) + 1).apply()
+    }
+
+    fun seenPkgs(ctx: Context): List<String> = prefs(ctx).getString("seen_pkgs", "").orEmpty().split(",").filter { it.isNotBlank() }
+    fun seenAt(ctx: Context) = prefs(ctx).getLong("seen_at", 0L)
+    fun seenCount(ctx: Context) = prefs(ctx).getInt("seen_count", 0)
+
+    /**
+     * Nhờ hệ thống kết nối lại dịch vụ (khi đã cấp quyền mà dịch vụ bị tắt, hay gặp trên Xiaomi/Oppo…).
+     * Tắt rồi bật lại component để hệ thống bind lại, kèm requestRebind.
+     */
+    fun rebind(ctx: Context) {
+        val pm = ctx.packageManager
+        val c = component(ctx)
+        runCatching {
+            pm.setComponentEnabledSetting(c, android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED, android.content.pm.PackageManager.DONT_KILL_APP)
+            pm.setComponentEnabledSetting(c, android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED, android.content.pm.PackageManager.DONT_KILL_APP)
+        }
+        runCatching { NotificationListenerService.requestRebind(c) }
+    }
+
+    /** Thông báo Facebook đang hiện trên máy (lấy từ dịch vụ khi đang kết nối). */
+    fun importActive(ctx: Context): Int = FbListenerService.instance?.importActive() ?: -1
 }
 
 /**
@@ -103,19 +144,95 @@ object FbStore {
  * và lưu lại để xem gom một chỗ trong mục "Thông báo Facebook". Thông báo của app khác bị bỏ qua.
  */
 class FbListenerService : NotificationListenerService() {
+    override fun onListenerConnected() {
+        instance = this
+        FbStore.setConnected(applicationContext, true)
+        // Lấy luôn các thông báo Facebook đang hiện trên máy
+        importActive()
+    }
+
+    override fun onListenerDisconnected() {
+        if (instance === this) instance = null
+        FbStore.setConnected(applicationContext, false)
+        // Bị hệ thống ngắt (tiết kiệm pin…) → xin kết nối lại
+        runCatching { requestRebind(FbStore.component(applicationContext)) }
+    }
+
+    override fun onDestroy() {
+        if (instance === this) instance = null
+        super.onDestroy()
+    }
+
     override fun onNotificationPosted(sbn: StatusBarNotification) {
+        FbStore.noteSeen(applicationContext, sbn.packageName)
+        handle(sbn)
+    }
+
+    /** Nhập các thông báo Facebook đang hiện; trả về số thông báo Facebook đang hiện. */
+    fun importActive(): Int {
+        val list = runCatching { activeNotifications }.getOrNull() ?: return 0
+        var n = 0
+        list.forEach { if (isFacebookPkg(it.packageName)) { n++; handle(it) } }
+        return n
+    }
+
+    private fun handle(sbn: StatusBarNotification) {
         val pkg = sbn.packageName
-        if (pkg !in FACEBOOK_PKGS && pkg !in MESSENGER_PKGS) return
+        if (!isFacebookPkg(pkg)) return
         val n = sbn.notification ?: return
-        // Bỏ thông báo tóm tắt nhóm, thông báo đang chạy (gọi video, tải lên…)
-        if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
+        // Thông báo đang chạy (gọi video, tải lên…) thì bỏ
         if (n.flags and Notification.FLAG_ONGOING_EVENT != 0) return
         val ex = n.extras ?: return
-        val title = ex.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
-            .ifBlank { ex.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)?.toString().orEmpty() }
+        val isSummary = n.flags and Notification.FLAG_GROUP_SUMMARY != 0
+
+        // Tin nhắn Messenger thường dùng MessagingStyle: lấy tin mới nhất (người gửi + nội dung)
+        val msgs = messagesOf(ex)
+        if (msgs.isNotEmpty()) {
+            val conv = ex.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)?.toString().orEmpty()
+            msgs.takeLast(3).forEach { (sender, text, time) ->
+                val title = when {
+                    conv.isNotBlank() && sender.isNotBlank() && sender != conv -> "$sender · $conv"
+                    sender.isNotBlank() -> sender
+                    else -> conv.ifBlank { ex.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty() }
+                }
+                FbStore.add(applicationContext, pkg, title.trim(), text.trim(), if (time > 0) time else sbn.postTime)
+            }
+            return
+        }
+
+        val title = (ex.getCharSequence(Notification.EXTRA_TITLE)
+            ?: ex.getCharSequence(Notification.EXTRA_TITLE_BIG)
+            ?: ex.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE))?.toString().orEmpty()
+        val lines = ex.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.map { it.toString() }.orEmpty()
         val text = (ex.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: ex.getCharSequence(Notification.EXTRA_TEXT))
             ?.toString().orEmpty()
-        if (title.isBlank() && text.isBlank()) return
-        FbStore.add(applicationContext, pkg, title.trim(), text.trim(), sbn.postTime)
+        // Thông báo tóm tắt nhóm ("3 tin nhắn mới") chỉ lấy khi có nội dung từng dòng
+        if (isSummary) {
+            lines.takeLast(3).forEach { FbStore.add(applicationContext, pkg, title.trim(), it.trim(), sbn.postTime) }
+            return
+        }
+        val body = text.ifBlank { lines.joinToString("\n") }
+        if (title.isBlank() && body.isBlank()) return
+        FbStore.add(applicationContext, pkg, title.trim(), body.trim(), sbn.postTime)
+    }
+
+    /** (người gửi, nội dung, thời gian) từ EXTRA_MESSAGES của MessagingStyle. */
+    private fun messagesOf(ex: android.os.Bundle): List<Triple<String, String, Long>> {
+        @Suppress("DEPRECATION")
+        val arr = ex.getParcelableArray(Notification.EXTRA_MESSAGES) ?: return emptyList()
+        return arr.mapNotNull { p ->
+            val b = p as? android.os.Bundle ?: return@mapNotNull null
+            val text = b.getCharSequence("text")?.toString().orEmpty()
+            if (text.isBlank()) return@mapNotNull null
+            @Suppress("DEPRECATION")
+            val sender = b.getCharSequence("sender")?.toString()
+                ?: (if (android.os.Build.VERSION.SDK_INT >= 28) (b.getParcelable("sender_person") as? android.app.Person)?.name?.toString() else null)
+                ?: ""
+            Triple(sender, text, b.getLong("time"))
+        }
+    }
+
+    companion object {
+        @Volatile var instance: FbListenerService? = null
     }
 }

@@ -9,7 +9,7 @@ Mở menu **☰** ở góc trái để chuyển giữa các mục:
 | Mục | Làm được gì |
 |---|---|
 | 🏠 Trang chủ | Chú mèo tự vẽ: chớp mắt, vẫy đuôi; **chạm là kêu meo, giữ lâu là rừ rừ**, có nút tắt tiếng. Nút **🐾 Dùng tiếng mèo nhà mình**: chọn bản ghi trong mục Ghi âm hoặc file âm thanh, mèo sẽ kêu bằng tiếng thật. Đổi được sang ảnh mèo nhà bạn. Hai **lối tắt**: 📷 **Chụp ảnh** (mở camera, ảnh lưu vào Ghi chú ngày hôm nay) và 📝 **Ghi chú nhanh**. Bên dưới là tóm tắt trong ngày, GPA/CPA, ĐRL |
-| 🤖 Chat với AI | Trò chuyện với **Claude** (Anthropic). Bấm ⚙ dán API key của bạn (tạo ở platform.claude.com), chọn model Opus 5.5 / Sonnet 5.5 / Haiku 5.5. Câu trả lời hiện dần khi Claude đang viết, có nút Dừng; giữ lâu một tin để chép. Key và lịch sử chat chỉ lưu trong máy |
+| 🤖 Chat với AI | Trò chuyện với **Gemini** (Google, gói miễn phí). Lấy key ở **aistudio.google.com** → Get API key → Create API key, rồi bấm ⚙ dán vào. Mặc định Gemini 3.8 Flash; đổi được sang 3.6 Flash / 3.5 Flash-Lite hoặc bấm "Tải danh sách model" để chọn model khác mà key dùng được (cũng là cách kiểm tra key). Câu trả lời hiện dần, có nút Dừng; giữ lâu một tin để chép. Key và lịch sử chat chỉ lưu trong máy. Gói miễn phí giới hạn số lượt mỗi phút/ngày (hết lượt thì báo lỗi 429, đợi rồi thử lại) |
 | 📨 Thông báo Facebook | Gom thông báo **Facebook** và **Messenger** gửi tới máy vào một danh sách theo ngày, lọc theo app, chạm để xem đầy đủ và mở app. Cần bật **Quyền truy cập thông báo** cho app (có nút mở cài đặt). Chỉ lưu thông báo của Facebook/Messenger, tối đa 500 cái |
 | 🗓 Lịch | Lịch tháng có chấm màu cho ngày có nhắc nhở, sự kiện, sự kiện ĐRL, ghi chú, chi tiêu. Chạm một ngày để xem mọi thứ trong ngày (cả báo thức), chạm dòng để mở; nút + thêm sự kiện vào ngày đang chọn |
 | 📚 Lịch học | Thời khoá biểu kỳ 20261 nạp sẵn (tuần 1 từ 31/08/2026), có cả các buổi đổi/học bù. **Theo ngày**: hôm nay học gì, tích Đi học / Vắng, đếm lên bảng; **Theo môn**: số buổi vắng + ngày vắng, số lần lên bảng + ngày; môn thí nghiệm hiện từng buổi, vắng thì đã làm bù chưa, đủ 3 buổi chưa. **📝 Thi**: lịch thi cuối kỳ 20261 nạp sẵn (lọc từ lịch thi toàn trường theo mã lớp trong TKB), đếm ngược, môn thi sắp tới tô đỏ; nhập lịch thi kỳ mới bằng cách chọn file .txt lịch thi toàn trường hoặc dán vài dòng. **TKB**: chỉnh số tuần, dán thời khoá biểu kỳ mới. Buổi học và môn thi cũng hiện trên 🗓 Lịch và Trang chủ. **Thông báo**: nhắc trước mỗi buổi học (mặc định 15 phút), 21:00 tối hôm trước báo mai học gì (cả buổi đổi / nghỉ); nhắc thi 3 ngày trước và tối hôm trước (20:00), và 60 phút trước giờ thi. Chỉnh được trong tab TKB / Thi |
@@ -30,7 +30,7 @@ Mở menu **☰** ở góc trái để chuyển giữa các mục:
 
 - Kotlin 2.0.21 + Jetpack Compose (Material 3), Android Gradle Plugin 8.7.3, Gradle 8.11.1 (có sẵn `gradlew`).
 - JDK 17. `minSdk 26` (Android 8.0), `targetSdk`/`compileSdk 35`.
-- Không có tài khoản: mọi dữ liệu lưu trên máy (SharedPreferences dạng JSON, ảnh/file/ghi âm trong bộ nhớ riêng của app). Chỉ mục Chat với AI dùng mạng (SDK `com.anthropic:anthropic-java`), với API key người dùng tự nhập trong app; **không đưa key vào mã nguồn**.
+- Không có tài khoản: mọi dữ liệu lưu trên máy (SharedPreferences dạng JSON, ảnh/file/ghi âm trong bộ nhớ riêng của app). Chỉ mục Chat với AI dùng mạng (gọi thẳng Gemini REST API, không cần thư viện thêm), với API key người dùng tự nhập trong app; **không đưa key vào mã nguồn**.
 
 ## Chạy app
 
