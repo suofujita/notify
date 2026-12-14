@@ -1,0 +1,773 @@
+package vn.nhacnho.ui
+
+import android.graphics.Bitmap
+import android.graphics.pdf.PdfRenderer
+import android.os.ParcelFileDescriptor
+import android.util.LruCache
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import vn.nhacnho.AnnKind
+import vn.nhacnho.Media
+import vn.nhacnho.PdfAnn
+import vn.nhacnho.PdfDoc
+import vn.nhacnho.PdfStore
+import vn.nhacnho.exportAnnotatedPdf
+import java.io.Closeable
+import java.io.File
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+/** Mục "Đọc PDF": danh sách file đã mở + trình đọc có bút, tô sáng, ghi chú gõ chữ. */
+@Composable
+fun PdfScreen() {
+    val ctx = LocalContext.current
+    val store = remember { PdfStore.get(ctx) }
+    val docs by store.docs.collectAsState()
+    val scope = rememberCoroutineScope()
+    var openId by rememberSaveable { mutableStateOf<String?>(null) }
+    var importing by remember { mutableStateOf(false) }
+    var menuFor by remember { mutableStateOf<PdfDoc?>(null) }
+    var renaming by remember { mutableStateOf<PdfDoc?>(null) }
+    var deleting by remember { mutableStateOf<PdfDoc?>(null) }
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        importing = true
+        scope.launch {
+            val d = withContext(Dispatchers.IO) { store.import(uri) }
+            importing = false
+            if (d == null) Toast.makeText(ctx, "Không mở được file PDF này", Toast.LENGTH_SHORT).show()
+            else openId = d.id
+        }
+    }
+
+    docs.firstOrNull { it.id == openId }?.let { doc ->
+        PdfReader(doc, onClose = { openId = null })
+        return
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        if (docs.isEmpty()) {
+            Text(
+                "Chưa có file PDF nào.\nBấm \"Mở PDF\" để chọn file trong máy,\nrồi ghi chú, tô sáng, vẽ trực tiếp lên trang.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.align(Alignment.Center).padding(24.dp),
+            )
+        } else {
+            LazyColumn(
+                contentPadding = PaddingValues(start = 12.dp, top = 12.dp, end = 12.dp, bottom = 96.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(docs.sortedByDescending { it.openedAt }, key = { it.id }) { d ->
+                    val notes = remember(d.id, d.openedAt) { store.annotationCount(d.id) }
+                    Card(onClick = { openId = d.id }, modifier = Modifier.fillMaxWidth()) {
+                        Row(Modifier.padding(start = 16.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("📄", fontSize = 28.sp)
+                            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                                Text(d.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    "${d.pages} trang · đang ở trang ${d.lastPage + 1}" + if (notes > 0) " · $notes ghi chú" else "",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Box {
+                                IconButton(onClick = { menuFor = d }) { Icon(Icons.Default.MoreVert, "Tuỳ chọn") }
+                                DropdownMenu(expanded = menuFor?.id == d.id, onDismissRequest = { menuFor = null }) {
+                                    DropdownMenuItem(text = { Text("Đổi tên") }, onClick = { menuFor = null; renaming = d })
+                                    DropdownMenuItem(text = { Text("Xoá khỏi app") }, onClick = { menuFor = null; deleting = d })
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        ExtendedFloatingActionButton(
+            onClick = { if (!importing) picker.launch(arrayOf("application/pdf")) },
+            icon = {
+                if (importing) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                else Icon(Icons.Default.Add, null)
+            },
+            text = { Text(if (importing) "Đang mở…" else "Mở PDF") },
+            modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+        )
+    }
+
+    renaming?.let { d ->
+        var name by remember(d.id) { mutableStateOf(d.name) }
+        AlertDialog(
+            onDismissRequest = { renaming = null },
+            title = { Text("Đổi tên") },
+            text = { OutlinedTextField(name, { name = it }, singleLine = true) },
+            confirmButton = {
+                TextButton(onClick = { if (name.isNotBlank()) store.rename(d.id, name.trim()); renaming = null }) { Text("Lưu") }
+            },
+            dismissButton = { TextButton(onClick = { renaming = null }) { Text("Huỷ") } },
+        )
+    }
+    deleting?.let { d ->
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            title = { Text("Xoá \"${d.name}\"?") },
+            text = { Text("Bản sao PDF trong app và toàn bộ ghi chú của file này sẽ bị xoá. File gốc trong máy không bị ảnh hưởng.") },
+            confirmButton = { TextButton(onClick = { store.delete(d.id); deleting = null }) { Text("Xoá") } },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Huỷ") } },
+        )
+    }
+}
+
+// ---------------------------------------------------------------- Trình đọc
+
+private enum class Tool(val icon: String, val label: String) {
+    SCROLL("✋", "Cuộn"),
+    PEN("✏️", "Bút"),
+    HIGHLIGHT("🖍", "Tô sáng"),
+    TEXT("🔤", "Gõ chữ"),
+    ERASER("🧽", "Tẩy"),
+}
+
+private val PEN_COLORS = listOf(0xFF212121, 0xFFD32F2F, 0xFF1565C0, 0xFF2E7D32)
+private val HL_COLORS = listOf(0xFFFFEB3B, 0xFF76FF03, 0xFFFF80AB, 0xFF40C4FF)
+private val TEXT_COLORS = listOf(0xFFD32F2F, 0xFF1565C0, 0xFF212121, 0xFF2E7D32)
+private val PEN_WIDTHS = listOf(0.003f, 0.006f, 0.012f)
+private val TEXT_SIZES = listOf(0.018f, 0.025f, 0.035f)
+private const val HL_WIDTH = 0.022f
+private val ZOOMS = listOf(1f, 1.5f, 2f, 3f)
+
+@Composable
+private fun PdfReader(doc: PdfDoc, onClose: () -> Unit) {
+    val ctx = LocalContext.current
+    val store = remember { PdfStore.get(ctx) }
+    val scope = rememberCoroutineScope()
+    BackHandler(onBack = onClose)
+
+    var failed by remember(doc.path) { mutableStateOf(false) }
+    val pages by produceState<PdfPages?>(null, doc.path) {
+        value = withContext(Dispatchers.IO) { runCatching { PdfPages(File(doc.path)) }.getOrNull() }
+        if (value == null) failed = true
+    }
+    DisposableEffect(pages) { onDispose { pages?.close() } }
+
+    val anns = remember(doc.id) { mutableStateListOf<PdfAnn>().apply { addAll(store.annotations(doc.id)) } }
+    val undo = remember(doc.id) { mutableStateListOf<List<PdfAnn>>() }
+    fun commit(list: List<PdfAnn>) {
+        undo.add(anns.toList())
+        if (undo.size > 100) undo.removeAt(0)
+        anns.clear()
+        anns.addAll(list)
+        store.saveAnnotations(doc.id, list)
+    }
+
+    var tool by rememberSaveable { mutableStateOf(Tool.SCROLL) }
+    var penColor by rememberSaveable { mutableIntStateOf(PEN_COLORS[1].toInt()) }
+    var hlColor by rememberSaveable { mutableIntStateOf(HL_COLORS[0].toInt()) }
+    var textColor by rememberSaveable { mutableIntStateOf(TEXT_COLORS[0].toInt()) }
+    var penWidth by rememberSaveable { mutableFloatStateOf(PEN_WIDTHS[1]) }
+    var textSize by rememberSaveable { mutableFloatStateOf(TEXT_SIZES[1]) }
+    var zoom by rememberSaveable { mutableFloatStateOf(1f) }
+    var menu by remember { mutableStateOf(false) }
+    var editingText by remember { mutableStateOf<PdfAnn?>(null) }
+    var showList by remember { mutableStateOf(false) }
+    var jump by remember { mutableStateOf(false) }
+    var exporting by remember { mutableStateOf(false) }
+
+    val list = rememberLazyListState(initialFirstVisibleItemIndex = doc.lastPage.coerceIn(0, (doc.pages - 1).coerceAtLeast(0)))
+    val curPage by remember { derivedStateOf { list.firstVisibleItemIndex } }
+    // Nhớ trang đang đọc
+    LaunchedEffect(doc.id) {
+        snapshotFlow { list.firstVisibleItemIndex }.collectLatest { delay(1500); store.touch(doc.id, it) }
+    }
+    DisposableEffect(doc.id) { onDispose { store.touch(doc.id, list.firstVisibleItemIndex) } }
+
+    Column(Modifier.fillMaxSize()) {
+        // Thanh trên: quay lại, tên file, trang, phóng to, menu
+        Row(Modifier.fillMaxWidth().padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onClose) { Icon(Icons.Default.ArrowBack, "Quay lại") }
+            Text(doc.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
+            TextButton(onClick = { jump = true }) { Text("${curPage + 1}/${doc.pages}") }
+            TextButton(
+                onClick = { zoom = ZOOMS[(ZOOMS.indexOf(zoom) + 1).mod(ZOOMS.size)] },
+            ) { Text("🔍 ${if (zoom % 1f == 0f) zoom.toInt() else zoom}x") }
+            Box {
+                IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "Thêm") }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(text = { Text("Danh sách ghi chú") }, onClick = { menu = false; showList = true })
+                    DropdownMenuItem(
+                        text = { Text("Xuất / gửi PDF kèm ghi chú") },
+                        onClick = {
+                            menu = false
+                            exporting = true
+                            scope.launch {
+                                val f = withContext(Dispatchers.IO) { runCatching { exportAnnotatedPdf(ctx, doc, anns.toList()) }.getOrNull() }
+                                exporting = false
+                                if (f == null) Toast.makeText(ctx, "Không xuất được PDF", Toast.LENGTH_SHORT).show()
+                                else Media.share(ctx, f.absolutePath, "application/pdf", "Gửi PDF kèm ghi chú")
+                            }
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Xoá ghi chú trang ${curPage + 1}") },
+                        enabled = anns.any { it.page == curPage },
+                        onClick = { menu = false; commit(anns.filter { it.page != curPage }) },
+                    )
+                }
+            }
+        }
+        // Thanh công cụ
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Tool.entries.forEach { t ->
+                FilterChip(selected = tool == t, onClick = { tool = t }, label = { Text("${t.icon} ${t.label}") })
+            }
+            TextButton(
+                enabled = undo.isNotEmpty(),
+                onClick = {
+                    val prev = undo.removeAt(undo.lastIndex)
+                    anns.clear(); anns.addAll(prev); store.saveAnnotations(doc.id, prev)
+                },
+            ) { Text("↶ Hoàn tác") }
+        }
+        // Màu + độ dày theo công cụ
+        when (tool) {
+            Tool.PEN -> OptionRow(PEN_COLORS, penColor, { penColor = it }, PEN_WIDTHS, penWidth, { penWidth = it }, listOf("Mảnh", "Vừa", "Đậm"))
+            Tool.HIGHLIGHT -> OptionRow(HL_COLORS, hlColor, { hlColor = it })
+            Tool.TEXT -> OptionRow(TEXT_COLORS, textColor, { textColor = it }, TEXT_SIZES, textSize, { textSize = it }, listOf("Nhỏ", "Vừa", "To"))
+            Tool.ERASER -> Hint("Chạm hoặc kéo qua nét vẽ / ghi chú để xoá.")
+            Tool.SCROLL -> {}
+        }
+        if (tool == Tool.TEXT) Hint("Chạm vào chỗ muốn ghi chú trên trang. Chạm vào ghi chú cũ để sửa.")
+        if (tool == Tool.PEN || tool == Tool.HIGHLIGHT) Hint("Đang vẽ: chọn ✋ Cuộn để lướt trang.")
+        HorizontalDivider()
+
+        val p = pages
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().background(Color(0xFF9E9E9E))) {
+            if (p == null) {
+                if (failed) Text("Không đọc được file PDF này.", Modifier.align(Alignment.Center), color = Color.White)
+                else CircularProgressIndicator(Modifier.align(Alignment.Center))
+                return@BoxWithConstraints
+            }
+            val density = LocalDensity.current
+            val pageW = maxWidth * zoom
+            val pageWpx = with(density) { pageW.roundToPx() }
+            Box(Modifier.fillMaxSize().horizontalScroll(rememberScrollState())) {
+                LazyColumn(
+                    state = list,
+                    userScrollEnabled = tool == Tool.SCROLL || tool == Tool.TEXT,
+                    contentPadding = PaddingValues(vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.width(pageW).fillMaxHeight(),
+                ) {
+                    items(p.count, key = { it }) { i ->
+                        PdfPageView(
+                            pages = p,
+                            index = i,
+                            widthPx = pageWpx,
+                            anns = anns.filter { it.page == i },
+                            tool = tool,
+                            penColor = penColor,
+                            penWidth = penWidth,
+                            hlColor = hlColor,
+                            onAdd = { commit(anns + it) },
+                            onErase = { ids -> if (ids.isNotEmpty()) commit(anns.filter { it.id !in ids }) },
+                            onTapPoint = { x, y ->
+                                val aspect = p.aspect(i)
+                                val hit = anns.filter { it.page == i && it.kind == AnnKind.TEXT }
+                                    .minByOrNull { it.distanceTo(x, y, aspect) }
+                                    ?.takeIf { it.distanceTo(x, y, aspect) < 0.015f }
+                                when {
+                                    hit != null -> editingText = hit
+                                    tool == Tool.TEXT -> editingText = PdfAnn(
+                                        id = System.nanoTime(), page = i, kind = AnnKind.TEXT,
+                                        color = textColor, width = textSize, x = x, y = y,
+                                    )
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    editingText?.let { a ->
+        TextNoteDialog(
+            initial = a,
+            isNew = anns.none { it.id == a.id },
+            onDismiss = { editingText = null },
+            onSave = { upd ->
+                editingText = null
+                commit(if (anns.any { it.id == upd.id }) anns.map { if (it.id == upd.id) upd else it } else anns + upd)
+            },
+            onDelete = { editingText = null; commit(anns.filter { it.id != a.id }) },
+        )
+    }
+
+    if (showList) {
+        AlertDialog(
+            onDismissRequest = { showList = false },
+            title = { Text("Ghi chú trong file") },
+            text = {
+                val byPage = anns.groupBy { it.page }.toSortedMap()
+                if (byPage.isEmpty()) {
+                    Text("Chưa có ghi chú nào.")
+                } else {
+                    LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                        byPage.forEach { (page, l) ->
+                            item(key = page) {
+                                Column(
+                                    Modifier.fillMaxWidth().clickable {
+                                        showList = false
+                                        scope.launch { list.scrollToItem(page) }
+                                    }.padding(vertical = 8.dp),
+                                ) {
+                                    Text("Trang ${page + 1}", style = MaterialTheme.typography.titleSmall)
+                                    l.filter { it.kind == AnnKind.TEXT }.forEach {
+                                        Text("• ${it.text}", maxLines = 3, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    val marks = buildList {
+                                        l.count { it.kind == AnnKind.HIGHLIGHT }.takeIf { it > 0 }?.let { add("$it chỗ tô sáng") }
+                                        l.count { it.kind == AnnKind.PEN }.takeIf { it > 0 }?.let { add("$it nét bút") }
+                                    }
+                                    if (marks.isNotEmpty()) {
+                                        Text(marks.joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
+                                HorizontalDivider()
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showList = false }) { Text("Đóng") } },
+        )
+    }
+
+    if (jump) {
+        var s by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { jump = false },
+            title = { Text("Đến trang (1–${doc.pages})") },
+            text = {
+                OutlinedTextField(s, { s = it.filter(Char::isDigit) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    jump = false
+                    s.toIntOrNull()?.let { n -> scope.launch { list.scrollToItem((n - 1).coerceIn(0, doc.pages - 1)) } }
+                }) { Text("Đến") }
+            },
+            dismissButton = { TextButton(onClick = { jump = false }) { Text("Huỷ") } },
+        )
+    }
+
+    if (exporting) {
+        AlertDialog(
+            onDismissRequest = {},
+            confirmButton = {},
+            text = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.size(24.dp))
+                    Spacer(Modifier.width(16.dp))
+                    Text("Đang tạo PDF kèm ghi chú…")
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun Hint(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+    )
+}
+
+@Composable
+private fun OptionRow(
+    colors: List<Long>,
+    color: Int,
+    onColor: (Int) -> Unit,
+    sizes: List<Float> = emptyList(),
+    size: Float = 0f,
+    onSize: (Float) -> Unit = {},
+    sizeLabels: List<String> = emptyList(),
+) {
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        colors.forEach { c ->
+            val selected = c.toInt() == color
+            Box(
+                Modifier.size(28.dp)
+                    .border(if (selected) 3.dp else 1.dp, if (selected) MaterialTheme.colorScheme.primary else Color.Gray, CircleShape)
+                    .padding(4.dp)
+                    .background(Color(c), CircleShape)
+                    .clickable { onColor(c.toInt()) },
+            )
+        }
+        if (sizes.isNotEmpty()) Spacer(Modifier.width(8.dp))
+        sizes.forEachIndexed { i, s ->
+            FilterChip(selected = s == size, onClick = { onSize(s) }, label = { Text(sizeLabels.getOrElse(i) { "$i" }) })
+        }
+    }
+}
+
+@Composable
+private fun PdfPageView(
+    pages: PdfPages,
+    index: Int,
+    widthPx: Int,
+    anns: List<PdfAnn>,
+    tool: Tool,
+    penColor: Int,
+    penWidth: Float,
+    hlColor: Int,
+    onAdd: (PdfAnn) -> Unit,
+    onErase: (Set<Long>) -> Unit,
+    onTapPoint: (Float, Float) -> Unit,
+) {
+    val aspect = pages.aspect(index)
+    val bmp by produceState<ImageBitmap?>(null, index, widthPx) { value = pages.render(index, widthPx) }
+    val current = remember { mutableStateListOf<Float>() }
+    val density = LocalDensity.current
+
+    // Dùng giá trị mới nhất bên trong pointerInput mà không phải khởi động lại cử chỉ
+    val latestAnns by androidx.compose.runtime.rememberUpdatedState(anns)
+    val latestAdd by androidx.compose.runtime.rememberUpdatedState(onAdd)
+    val latestErase by androidx.compose.runtime.rememberUpdatedState(onErase)
+    val latestTap by androidx.compose.runtime.rememberUpdatedState(onTapPoint)
+
+    Box(
+        Modifier.fillMaxWidth().aspectRatio(1f / aspect).background(Color.White)
+            .pointerInput(tool, penColor, penWidth, hlColor) {
+                val w = size.width.toFloat()
+                val h = size.height.toFloat()
+                when (tool) {
+                    Tool.PEN, Tool.HIGHLIGHT -> detectDragGestures(
+                        onDragStart = { o -> current.clear(); current.add(o.x / w); current.add(o.y / h) },
+                        onDrag = { change, _ ->
+                            change.consume()
+                            current.add((change.position.x / w).coerceIn(0f, 1f))
+                            current.add((change.position.y / h).coerceIn(0f, 1f))
+                        },
+                        onDragEnd = {
+                            val pts = if (tool == Tool.HIGHLIGHT) straighten(current.toList(), HL_WIDTH / aspect) else current.toList()
+                            if (pts.size >= 4) {
+                                latestAdd(
+                                    PdfAnn(
+                                        id = System.nanoTime(), page = index,
+                                        kind = if (tool == Tool.PEN) AnnKind.PEN else AnnKind.HIGHLIGHT,
+                                        color = if (tool == Tool.PEN) penColor else hlColor,
+                                        width = if (tool == Tool.PEN) penWidth else HL_WIDTH,
+                                        points = simplify(pts),
+                                    ),
+                                )
+                            }
+                            current.clear()
+                        },
+                        onDragCancel = { current.clear() },
+                    )
+                    Tool.ERASER -> awaitEachGesture {
+                        val down = awaitFirstDown()
+                        val removed = mutableSetOf<Long>()
+                        fun hitAt(o: Offset) {
+                            latestAnns.filter { it.id !in removed && it.distanceTo(o.x / w, o.y / h, aspect) < 0.012f }
+                                .forEach { removed += it.id }
+                        }
+                        hitAt(down.position)
+                        down.consume()
+                        while (true) {
+                            val ev = awaitPointerEvent()
+                            val c = ev.changes.firstOrNull() ?: break
+                            if (!c.pressed) break
+                            hitAt(c.position)
+                            c.consume()
+                        }
+                        latestErase(removed)
+                    }
+                    Tool.TEXT, Tool.SCROLL -> detectTapGestures { o -> latestTap(o.x / w, o.y / h) }
+                }
+            },
+    ) {
+        val b = bmp
+        if (b != null) {
+            Image(b, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
+        } else {
+            CircularProgressIndicator(Modifier.align(Alignment.Center).size(32.dp))
+        }
+        Canvas(Modifier.fillMaxSize()) {
+            val w = size.width
+            val h = size.height
+            anns.forEach { a ->
+                when (a.kind) {
+                    AnnKind.HIGHLIGHT -> drawPath(
+                        pathOf(a.points, w, h), Color(a.color).copy(alpha = 0.4f),
+                        style = Stroke(a.width * w, cap = StrokeCap.Square, join = StrokeJoin.Round),
+                        blendMode = BlendMode.Multiply,
+                    )
+                    AnnKind.PEN -> drawPath(
+                        pathOf(a.points, w, h), Color(a.color),
+                        style = Stroke(a.width * w, cap = StrokeCap.Round, join = StrokeJoin.Round),
+                    )
+                    AnnKind.TEXT -> {}
+                }
+            }
+            if (current.size >= 2) {
+                val pts = current.toList()
+                if (tool == Tool.HIGHLIGHT) {
+                    drawPath(
+                        pathOf(pts, w, h), Color(hlColor).copy(alpha = 0.4f),
+                        style = Stroke(HL_WIDTH * w, cap = StrokeCap.Square, join = StrokeJoin.Round),
+                        blendMode = BlendMode.Multiply,
+                    )
+                } else {
+                    drawPath(
+                        pathOf(pts, w, h), Color(penColor),
+                        style = Stroke(penWidth * w, cap = StrokeCap.Round, join = StrokeJoin.Round),
+                    )
+                }
+            }
+        }
+        // Ghi chú gõ chữ
+        anns.filter { it.kind == AnnKind.TEXT }.forEach { a ->
+            val fs = with(density) { (a.width * widthPx).toSp() }
+            val pad = with(density) { (a.width * widthPx * 0.25f).toDp() }
+            Text(
+                a.text,
+                color = Color(a.color),
+                fontSize = fs,
+                lineHeight = fs * 1.2f,
+                modifier = Modifier
+                    .offset { IntOffset((a.x * widthPx).roundToInt(), (a.y * widthPx * aspect).roundToInt()) }
+                    .widthIn(max = with(density) { ((1f - a.x) * widthPx).toDp() })
+                    .background(Color(0xC8FFF9C4), RoundedCornerShape(pad))
+                    .padding(horizontal = pad),
+            )
+        }
+        Text(
+            "${index + 1}",
+            fontSize = 11.sp,
+            color = Color.Gray,
+            modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp),
+        )
+    }
+}
+
+@Composable
+private fun TextNoteDialog(initial: PdfAnn, isNew: Boolean, onDismiss: () -> Unit, onSave: (PdfAnn) -> Unit, onDelete: () -> Unit) {
+    var text by remember(initial.id) { mutableStateOf(initial.text) }
+    var color by remember(initial.id) { mutableIntStateOf(initial.color) }
+    var size by remember(initial.id) { mutableFloatStateOf(initial.width) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (isNew) "Thêm ghi chú (trang ${initial.page + 1})" else "Sửa ghi chú") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth(), placeholder = { Text("Gõ ghi chú…") }, minLines = 2)
+                OptionRow(TEXT_COLORS, color, { color = it }, TEXT_SIZES, size, { size = it }, listOf("Nhỏ", "Vừa", "To"))
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = text.isNotBlank(),
+                onClick = { onSave(initial.copy(text = text.trimEnd(), color = color, width = size)) },
+            ) { Text("Lưu") }
+        },
+        dismissButton = {
+            Row {
+                if (!isNew) TextButton(onClick = onDelete) { Text("Xoá", color = MaterialTheme.colorScheme.error) }
+                TextButton(onClick = onDismiss) { Text("Huỷ") }
+            }
+        },
+    )
+}
+
+private fun pathOf(pts: List<Float>, w: Float, h: Float) = Path().apply {
+    if (pts.size < 2) return@apply
+    moveTo(pts[0] * w, pts[1] * h)
+    if (pts.size == 2) lineTo(pts[0] * w + 0.1f, pts[1] * h)
+    var i = 2
+    while (i + 1 < pts.size) {
+        lineTo(pts[i] * w, pts[i + 1] * h)
+        i += 2
+    }
+}
+
+/** Nét tô gần như nằm ngang → kéo thẳng thành một đường ngang (dễ tô đúng dòng chữ). */
+private fun straighten(pts: List<Float>, maxDy: Float): List<Float> {
+    if (pts.size < 4) return pts
+    val xs = pts.filterIndexed { i, _ -> i % 2 == 0 }
+    val ys = pts.filterIndexed { i, _ -> i % 2 == 1 }
+    if ((ys.max() - ys.min()) > maxDy * 1.5f) return pts
+    val y = ys.average().toFloat()
+    return listOf(xs.min(), y, xs.max(), y)
+}
+
+/** Bỏ bớt điểm quá sát nhau để file ghi chú gọn. */
+private fun simplify(pts: List<Float>): List<Float> {
+    if (pts.size <= 4) return pts
+    val out = mutableListOf(pts[0], pts[1])
+    var i = 2
+    while (i + 1 < pts.size) {
+        val dx = pts[i] - out[out.size - 2]
+        val dy = pts[i + 1] - out[out.size - 1]
+        if (abs(dx) + abs(dy) > 0.002f || i + 2 >= pts.size) {
+            out += pts[i]; out += pts[i + 1]
+        }
+        i += 2
+    }
+    return out
+}
+
+/** Mở PDF bằng PdfRenderer có sẵn trong Android (miễn phí, không cần thư viện ngoài). */
+private class PdfPages(file: File) : Closeable {
+    private val lock = Any()
+    private val fd = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+    private val renderer = PdfRenderer(fd)
+    private var closed = false
+    val count = renderer.pageCount
+    private val aspects = FloatArray(count) { i -> renderer.openPage(i).use { it.height.toFloat() / it.width } }
+    private val cache = object : LruCache<String, Bitmap>((Runtime.getRuntime().maxMemory() / 6).toInt()) {
+        override fun sizeOf(key: String, value: Bitmap) = value.byteCount
+    }
+
+    /** Cao / rộng của trang. */
+    fun aspect(i: Int): Float = aspects.getOrElse(i) { 1.414f }
+
+    suspend fun render(i: Int, widthPx: Int): ImageBitmap? = withContext(Dispatchers.IO) {
+        val w = widthPx.coerceIn(200, 2000)
+        val key = "$i:$w"
+        synchronized(lock) {
+            if (closed) return@withContext null
+            cache.get(key)?.let { return@withContext it.asImageBitmap() }
+            try {
+                renderer.openPage(i).use { p ->
+                    val h = (w * p.height.toFloat() / p.width).roundToInt().coerceAtLeast(1)
+                    val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                    bmp.eraseColor(android.graphics.Color.WHITE)
+                    p.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                    cache.put(key, bmp)
+                    bmp.asImageBitmap()
+                }
+            } catch (e: Throwable) {
+                null
+            }
+        }
+    }
+
+    override fun close() {
+        synchronized(lock) {
+            if (closed) return
+            closed = true
+            cache.evictAll()
+            runCatching { renderer.close() }
+            runCatching { fd.close() }
+        }
+    }
+}

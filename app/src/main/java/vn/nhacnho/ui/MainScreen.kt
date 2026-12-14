@@ -109,6 +109,22 @@ fun relative(target: Long, now: Long): String {
 }
 
 /** Các mục trong menu ☰. */
+enum class Section(val icon: String, val label: String) {
+    HOME("🏠", "Trang chủ"),
+    CALENDAR("🗓", "Lịch"),
+    CLASSES("📚", "Lịch học"),
+    REMINDER("🔔", "Nhắc nhở"),
+    EVENT("📅", "Sự kiện"),
+    ALARM("⏰", "Báo thức"),
+    TASKS("✅", "Việc cần làm"),
+    NOTES("📒", "Ghi chú ngày"),
+    EXPENSES("💸", "Chi tiêu"),
+    STUDY("🎓", "Kết quả học tập"),
+    DRL("🏅", "Điểm rèn luyện"),
+    RECORDER("🎙", "Ghi âm"),
+    PDF("📄", "Đọc PDF"),
+    CALC("🧮", "Máy tính"),
+    TRASH("🗑", "Thùng rác");
 enum class Section(val icon: String, private val vi: String, private val en: String) {
     HOME("🏠", "Trang chủ", "Home"),
     CALENDAR("🗓", "Lịch", "Calendar"),
@@ -302,10 +318,11 @@ fun MainScreen(resumeTick: Int, openId: Int, onOpenHandled: () -> Unit) {
             },
         ) { pad ->
             Column(Modifier.padding(pad).fillMaxSize()) {
-                if (section != Section.CALC) PermissionBanners(resumeTick)
+                if (section != Section.CALC && section != Section.PDF) PermissionBanners(resumeTick)
                 when (section) {
                     Section.HOME -> HomeScreen(onOpen = { section = it })
                     Section.CALC -> CalculatorScreen()
+                    Section.PDF -> PdfScreen()
                     Section.CLASSES -> ClassesScreen(classesTab) { classesTab = it }
                     Section.EXAMS -> ExamsScreen()
                     Section.WISHES -> WishesScreen()
