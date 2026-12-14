@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import vn.nhacnho.tr
 import vn.nhacnho.Doc
 import vn.nhacnho.Media
 import vn.nhacnho.dayKey

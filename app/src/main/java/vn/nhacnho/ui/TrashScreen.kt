@@ -32,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import vn.nhacnho.tr
 import vn.nhacnho.ItemManager
 import vn.nhacnho.Repo
 import vn.nhacnho.TRASH_DAYS

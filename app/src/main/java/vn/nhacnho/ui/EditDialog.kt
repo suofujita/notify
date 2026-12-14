@@ -26,6 +26,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.delay
+import vn.nhacnho.tr
 import vn.nhacnho.Media
 import vn.nhacnho.mmss
 import java.io.File

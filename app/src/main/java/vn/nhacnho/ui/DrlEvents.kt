@@ -54,6 +54,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import vn.nhacnho.tr
 import vn.nhacnho.DRL_TEMPLATE
 import vn.nhacnho.DrlEvent
 import vn.nhacnho.DrlTerm

@@ -285,7 +285,10 @@ class Repo private constructor(context: Context) {
         private var instance: Repo? = null
 
         fun get(context: Context): Repo = instance ?: synchronized(this) {
-            instance ?: Repo(context.applicationContext).also { instance = it }
+            instance ?: Repo(context.applicationContext).also {
+                Lang.init(context)
+                instance = it
+            }
         }
     }
 }

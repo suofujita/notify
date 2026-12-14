@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import vn.nhacnho.tr
 import vn.nhacnho.Attend
 import vn.nhacnho.ClassCourse
 import vn.nhacnho.ClassSession
@@ -68,24 +69,23 @@ fun attendText(a: Attend?): String = buildList {
     if ((a?.boards ?: 0) > 0) add("✋ Lên bảng ${a!!.boards}")
 }.joinToString(" · ")
 
-/** Mục 📚 Lịch học: Theo ngày · Theo môn · Lịch thi · Thời khoá biểu. */
+/** Mục 📚 Lịch học: Theo ngày · Theo môn · Thời khoá biểu. (Lịch thi là mục riêng: [ExamsScreen].) */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ClassesScreen(sub: Int, onSub: (Int) -> Unit) {
     Column(Modifier.fillMaxSize()) {
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
-            listOf("📅 Ngày", "📊 Môn", "📝 Thi", "🗂 TKB").forEachIndexed { i, label ->
+            listOf(tr("📅 Ngày", "📅 Day"), tr("📊 Môn", "📊 Course"), tr("🗂 TKB", "🗂 Timetable")).forEachIndexed { i, label ->
                 SegmentedButton(
                     selected = sub == i,
                     onClick = { onSub(i) },
-                    shape = SegmentedButtonDefaults.itemShape(i, 4),
+                    shape = SegmentedButtonDefaults.itemShape(i, 3),
                 ) { Text(label, maxLines = 1) }
             }
         }
         when (sub) {
             0 -> ByDayTab()
             1 -> ByCourseTab()
-            CLASSES_TAB_EXAMS -> ExamsTab()
             else -> TimetableTab()
         }
     }

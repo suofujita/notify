@@ -43,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import vn.nhacnho.tr
 import vn.nhacnho.DrlEvent
 import vn.nhacnho.Item
 import vn.nhacnho.ItemType

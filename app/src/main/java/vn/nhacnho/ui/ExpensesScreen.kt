@@ -61,6 +61,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import vn.nhacnho.tr
 import vn.nhacnho.EXPENSE_CATEGORIES
 import vn.nhacnho.Expense
 import vn.nhacnho.Repo

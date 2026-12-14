@@ -47,6 +47,7 @@ import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.rememberDrawerState
+import vn.nhacnho.tr
 import vn.nhacnho.vnd
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -102,21 +103,24 @@ fun relative(target: Long, now: Long): String {
 }
 
 /** Các mục trong menu ☰. */
-enum class Section(val icon: String, val label: String) {
-    HOME("🏠", "Trang chủ"),
-    CALENDAR("🗓", "Lịch"),
-    CLASSES("📚", "Lịch học"),
-    REMINDER("🔔", "Nhắc nhở"),
-    EVENT("📅", "Sự kiện"),
-    ALARM("⏰", "Báo thức"),
-    TASKS("✅", "Việc cần làm"),
-    NOTES("📒", "Ghi chú ngày"),
-    EXPENSES("💸", "Chi tiêu"),
-    STUDY("🎓", "Kết quả học tập"),
-    DRL("🏅", "Điểm rèn luyện"),
-    RECORDER("🎙", "Ghi âm"),
-    CALC("🧮", "Máy tính"),
-    TRASH("🗑", "Thùng rác");
+enum class Section(val icon: String, private val vi: String, private val en: String) {
+    HOME("🏠", "Trang chủ", "Home"),
+    CALENDAR("🗓", "Lịch", "Calendar"),
+    CLASSES("📚", "Lịch học", "Classes"),
+    EXAMS("📝", "Lịch thi", "Exams"),
+    REMINDER("🔔", "Nhắc nhở", "Reminders"),
+    EVENT("📅", "Sự kiện", "Events"),
+    ALARM("⏰", "Báo thức", "Alarms"),
+    TASKS("✅", "Việc cần làm", "To-do"),
+    NOTES("📒", "Ghi chú ngày", "Daily notes"),
+    EXPENSES("💸", "Chi tiêu", "Expenses"),
+    STUDY("🎓", "Kết quả học tập", "Grades"),
+    DRL("🏅", "Điểm rèn luyện", "Conduct score"),
+    RECORDER("🎙", "Ghi âm", "Recorder"),
+    CALC("🧮", "Máy tính", "Calculator"),
+    TRASH("🗑", "Thùng rác", "Trash");
+
+    val label: String get() = tr(vi, en)
 
     val itemType: ItemType?
         get() = when (this) {
@@ -170,9 +174,12 @@ fun MainScreen(resumeTick: Int, openId: Int, onOpenHandled: () -> Unit) {
         if (openId == -2) {
             section = Section.RECORDER
             onOpenHandled()
-        } else if (openId == -3 || openId == -4) {
-            classesTab = if (openId == -4) CLASSES_TAB_EXAMS else 0
+        } else if (openId == -3) {
+            classesTab = 0
             section = Section.CLASSES
+            onOpenHandled()
+        } else if (openId == -4) {
+            section = Section.EXAMS
             onOpenHandled()
         } else if (openId > 0) {
             repo.find(openId)?.takeIf { !it.inTrash }?.let {
@@ -272,6 +279,7 @@ fun MainScreen(resumeTick: Int, openId: Int, onOpenHandled: () -> Unit) {
                     Section.HOME -> HomeScreen(onOpen = { section = it })
                     Section.CALC -> CalculatorScreen()
                     Section.CLASSES -> ClassesScreen(classesTab) { classesTab = it }
+                    Section.EXAMS -> ExamsScreen()
                     Section.CALENDAR -> CalendarScreen(
                         day = calDay,
                         onDayChange = { calDay = it },

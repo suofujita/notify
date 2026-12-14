@@ -47,6 +47,7 @@ import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import vn.nhacnho.tr
 import vn.nhacnho.Media
 import vn.nhacnho.mmss
 
