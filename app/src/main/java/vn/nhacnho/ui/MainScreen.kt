@@ -140,6 +140,7 @@ fun MainScreen(resumeTick: Int, openId: Int, onOpenHandled: () -> Unit) {
     val allDrl by repo.drlTerms.collectAsState()
     val allCourses by repo.courses.collectAsState()
     var section by rememberSaveable { mutableStateOf(Section.HOME) }
+    var classesTab by rememberSaveable { mutableIntStateOf(0) }
     var calDay by rememberSaveable { mutableStateOf(vn.nhacnho.dayKey(System.currentTimeMillis())) }
     var editing by remember { mutableStateOf<Item?>(null) }
     var viewingId by remember { mutableIntStateOf(-1) }
@@ -168,6 +169,10 @@ fun MainScreen(resumeTick: Int, openId: Int, onOpenHandled: () -> Unit) {
     LaunchedEffect(openId) {
         if (openId == -2) {
             section = Section.RECORDER
+            onOpenHandled()
+        } else if (openId == -3 || openId == -4) {
+            classesTab = if (openId == -4) CLASSES_TAB_EXAMS else 0
+            section = Section.CLASSES
             onOpenHandled()
         } else if (openId > 0) {
             repo.find(openId)?.takeIf { !it.inTrash }?.let {
@@ -266,7 +271,7 @@ fun MainScreen(resumeTick: Int, openId: Int, onOpenHandled: () -> Unit) {
                 when (section) {
                     Section.HOME -> HomeScreen(onOpen = { section = it })
                     Section.CALC -> CalculatorScreen()
-                    Section.CLASSES -> ClassesScreen()
+                    Section.CLASSES -> ClassesScreen(classesTab) { classesTab = it }
                     Section.CALENDAR -> CalendarScreen(
                         day = calDay,
                         onDayChange = { calDay = it },
@@ -484,6 +489,15 @@ private fun PermissionBanners(resumeTick: Int) {
     if (needExact && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         Banner("Cần quyền \"Báo thức & lời nhắc\" để kêu đúng giờ.") {
             openSettings(ctx, Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM)
+        }
+    }
+    // Máy đang tối ưu pin cho app → Doze / chế độ tiết kiệm pin có thể hoãn thông báo lịch học, lịch thi
+    val needBattery = remember(resumeTick) {
+        !ctx.getSystemService(android.os.PowerManager::class.java).isIgnoringBatteryOptimizations(ctx.packageName)
+    }
+    if (needBattery) {
+        Banner("Tắt tối ưu pin cho app để thông báo lịch học, lịch thi không bị trễ.") {
+            openSettings(ctx, Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
         }
     }
     if (needFullScreen && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {

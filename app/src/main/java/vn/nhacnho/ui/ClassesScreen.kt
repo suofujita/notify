@@ -34,7 +34,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -69,24 +68,24 @@ fun attendText(a: Attend?): String = buildList {
     if ((a?.boards ?: 0) > 0) add("✋ Lên bảng ${a!!.boards}")
 }.joinToString(" · ")
 
-/** Mục 📚 Lịch học: Hôm nay · Theo môn · Thời khoá biểu. */
+/** Mục 📚 Lịch học: Theo ngày · Theo môn · Lịch thi · Thời khoá biểu. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ClassesScreen() {
-    var sub by rememberSaveable { mutableIntStateOf(0) }
+fun ClassesScreen(sub: Int, onSub: (Int) -> Unit) {
     Column(Modifier.fillMaxSize()) {
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
-            listOf("📅 Theo ngày", "📊 Theo môn", "🗂 TKB").forEachIndexed { i, label ->
+            listOf("📅 Ngày", "📊 Môn", "📝 Thi", "🗂 TKB").forEachIndexed { i, label ->
                 SegmentedButton(
                     selected = sub == i,
-                    onClick = { sub = i },
-                    shape = SegmentedButtonDefaults.itemShape(i, 3),
-                ) { Text(label) }
+                    onClick = { onSub(i) },
+                    shape = SegmentedButtonDefaults.itemShape(i, 4),
+                ) { Text(label, maxLines = 1) }
             }
         }
         when (sub) {
             0 -> ByDayTab()
             1 -> ByCourseTab()
+            CLASSES_TAB_EXAMS -> ExamsTab()
             else -> TimetableTab()
         }
     }
@@ -105,6 +104,8 @@ private fun ByDayTab() {
     val today = dayKey(System.currentTimeMillis())
 
     val sessions = remember(tkb, day) { tkb.parsed.sessionsOn(day, tkb.week1) }
+    val exams by repo.exams.collectAsState()
+    val dayExams = remember(tkb, exams, day) { exams.entries(tkb.parsed).filter { it.day == day } }
     val moved = remember(tkb, day) { tkb.parsed.movedAwayOn(day) }
     // Buổi trong 14 ngày qua mà chưa đánh dấu (để điểm danh bù; buổi cũ hơn xem ở tab Theo môn)
     val unmarked = remember(tkb, att, today) {
@@ -126,7 +127,8 @@ private fun ByDayTab() {
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
         }
-        if (sessions.isEmpty()) {
+        items(dayExams, key = { "x" + it.key }) { ExamCard(it) }
+        if (sessions.isEmpty() && dayExams.isEmpty()) {
             item(key = "none") {
                 Text(
                     if (day == today) "Hôm nay không có buổi học nào 🎉" else "Ngày này không có buổi học.",
@@ -444,6 +446,7 @@ private fun TimetableTab() {
                 }
             }
         }
+        item(key = "remind") { ClassReminderSettings() }
         val byDay = listOf(
             Calendar.MONDAY, Calendar.TUESDAY, Calendar.WEDNESDAY, Calendar.THURSDAY,
             Calendar.FRIDAY, Calendar.SATURDAY, Calendar.SUNDAY,

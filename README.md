@@ -10,7 +10,7 @@ Mở menu **☰** ở góc trái để chuyển giữa các mục:
 |---|---|
 | 🏠 Trang chủ | Chú mèo tự vẽ: chớp mắt, vẫy đuôi; **chạm là kêu meo, giữ lâu là rừ rừ**, có nút tắt tiếng. Nút **🐾 Dùng tiếng mèo nhà mình**: chọn bản ghi trong mục Ghi âm hoặc file âm thanh, mèo sẽ kêu bằng tiếng thật. Đổi được sang ảnh mèo nhà bạn. Bên dưới là tóm tắt trong ngày, GPA/CPA, ĐRL |
 | 🗓 Lịch | Lịch tháng có chấm màu cho ngày có nhắc nhở, sự kiện, sự kiện ĐRL, ghi chú, chi tiêu. Chạm một ngày để xem mọi thứ trong ngày (cả báo thức), chạm dòng để mở; nút + thêm sự kiện vào ngày đang chọn |
-| 📚 Lịch học | Thời khoá biểu kỳ 20261 nạp sẵn (tuần 1 từ 31/08/2026), có cả các buổi đổi/học bù. **Theo ngày**: hôm nay học gì, tích Đi học / Vắng, đếm lên bảng; **Theo môn**: số buổi vắng + ngày vắng, số lần lên bảng + ngày; môn thí nghiệm hiện từng buổi, vắng thì đã làm bù chưa, đủ 3 buổi chưa. **TKB**: chỉnh số tuần, dán thời khoá biểu kỳ mới. Buổi học cũng hiện trên 🗓 Lịch và Trang chủ |
+| 📚 Lịch học | Thời khoá biểu kỳ 20261 nạp sẵn (tuần 1 từ 31/08/2026), có cả các buổi đổi/học bù. **Theo ngày**: hôm nay học gì, tích Đi học / Vắng, đếm lên bảng; **Theo môn**: số buổi vắng + ngày vắng, số lần lên bảng + ngày; môn thí nghiệm hiện từng buổi, vắng thì đã làm bù chưa, đủ 3 buổi chưa. **📝 Thi**: lịch thi cuối kỳ 20261 nạp sẵn (lọc từ lịch thi toàn trường theo mã lớp trong TKB), đếm ngược, môn thi sắp tới tô đỏ; nhập lịch thi kỳ mới bằng cách chọn file .txt lịch thi toàn trường hoặc dán vài dòng. **TKB**: chỉnh số tuần, dán thời khoá biểu kỳ mới. Buổi học và môn thi cũng hiện trên 🗓 Lịch và Trang chủ. **Thông báo**: nhắc trước mỗi buổi học (mặc định 15 phút), 21:00 tối hôm trước báo mai học gì (cả buổi đổi / nghỉ); nhắc thi 3 ngày trước và tối hôm trước (20:00), và 60 phút trước giờ thi. Chỉnh được trong tab TKB / Thi |
 | 🔔 Nhắc nhở | Nhắc 1 lần theo giờ, kèm ghi chú, ảnh, file, lời nhắc ghi âm |
 | 📅 Sự kiện | Ngày giờ, địa điểm, báo trước; đính kèm ảnh và file |
 | ⏰ Báo thức | Lặp theo thứ, chuông kêu liên tục, hiện toàn màn hình khi khoá máy, Tắt / Báo lại 5 phút |
@@ -56,6 +56,9 @@ Cho phép **thông báo**. Lần đầu ghi âm, app sẽ xin quyền **micro**.
 
 - **Báo thức & lời nhắc** (Android 12): để kêu đúng phút.
 - **Hiện toàn màn hình** (Android 14+): để màn báo thức bật lên khi máy đang khoá.
+- **Tắt tối ưu pin**: để thông báo lịch học, lịch thi không bị hệ thống hoãn khi máy đang ngủ.
+
+Nếu máy tắt nguồn hoặc app bị buộc dừng đúng lúc tới giờ nhắc, lần khởi động máy / mở app kế tiếp sẽ nhắc bù (nhắc nhở trong 24 giờ qua; buổi học / giờ thi chưa bắt đầu).
 
 ### Máy Xiaomi / Oppo / Vivo / Realme / Samsung
 
@@ -77,7 +80,9 @@ app/src/main/java/vn/nhacnho/
 ├── RecorderService.kt # ghi âm chạy nền (foreground service)
 ├── Timetable.kt      # đọc thời khoá biểu (TimetableSeed.kt = kỳ 20261), Attendance.kt = điểm danh
 ├── Drl.kt / Study.kt # khung ĐRL + sự kiện ĐRL; công thức điểm học tập
-├── Notifications.kt   # kênh thông báo, thông báo nhắc / báo thức
+├── Exams.kt           # đọc lịch thi toàn trường, lọc theo TKB; lịch thi 20261 nạp sẵn
+├── ScheduleNotifier.kt # nhắc lịch học / lịch thi (một báo thức cho lần nhắc gần nhất, nhắc bù)
+├── Notifications.kt   # kênh thông báo, thông báo nhắc / báo thức / lịch học / lịch thi
 ├── Receivers.kt       # AlarmReceiver (tới giờ), ActionReceiver (Tắt/Báo lại), BootReceiver
 ├── AlarmActivity.kt   # màn hình báo thức toàn màn hình
 ├── MainActivity.kt
