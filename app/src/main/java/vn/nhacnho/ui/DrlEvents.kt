@@ -92,24 +92,24 @@ fun DrlEventsTab(onDelete: (DrlEvent) -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 terms.forEach { t ->
-                    FilterChip(selected = t.id == term?.id, onClick = { selectedId = t.id }, label = { Text("Kỳ ${t.name}") })
+                    FilterChip(selected = t.id == term?.id, onClick = { selectedId = t.id }, label = { Text(tr("Kỳ ${t.name}", "Term ${t.name}")) })
                 }
             }
             if (term == null) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("Hãy tạo học kỳ ở tab Bảng điểm trước.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(tr("Hãy tạo học kỳ ở tab Bảng điểm trước.", "Create a term in the Scorecard tab first."), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             } else {
                 val open = (urgent + upcoming).filter { !it.attended }
                 val expected = open.sumOf { it.points }
                 Text(
-                    "Kỳ ${term.name}: ${term.total}/100 · sắp tới có thể +$expected điểm từ ${open.size} sự kiện",
+                    tr("Kỳ ${term.name}: ${term.total}/100 · sắp tới có thể +$expected điểm từ ${open.size} sự kiện", "Term ${term.name}: ${term.total}/100 · up to +$expected pts from ${open.size} upcoming events"),
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
                 )
                 if (urgent.isNotEmpty()) {
                     Text(
-                        "⚠️ ${urgent.size} sự kiện sắp kết thúc, cần bổ sung minh chứng trước khi hết hạn",
+                        tr("⚠️ ${urgent.size} sự kiện sắp kết thúc, cần bổ sung minh chứng trước khi hết hạn", "⚠️ ${urgent.size} events ending soon – submit proof before the deadline"),
                         style = MaterialTheme.typography.bodyMedium,
                         color = urgentColor,
                         fontWeight = FontWeight.Bold,
@@ -120,7 +120,10 @@ fun DrlEventsTab(onDelete: (DrlEvent) -> Unit) {
                 if (events.isEmpty()) {
                     Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
                         Text(
-                            "Chưa có sự kiện nào.\nBấm \"＋ Sự kiện\" để thêm hoạt động sắp tham gia,\napp sẽ nhắc trước giờ và tự cộng điểm khi bạn tích đã tham gia.",
+                            tr(
+                                "Chưa có sự kiện nào.\nBấm \"＋ Sự kiện\" để thêm hoạt động sắp tham gia,\napp sẽ nhắc trước giờ và tự cộng điểm khi bạn tích đã tham gia.",
+                                "No events yet.\nTap \"＋ Event\" to add an activity,\nthe app reminds you and adds points when you tick attended.",
+                            ),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -129,13 +132,13 @@ fun DrlEventsTab(onDelete: (DrlEvent) -> Unit) {
                         contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 96.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        if (urgent.isNotEmpty()) item { GroupTitle("⏳ Sắp hết hạn nộp minh chứng – nộp ngay!", urgentColor) }
+                        if (urgent.isNotEmpty()) item { GroupTitle(tr("⏳ Sắp hết hạn nộp minh chứng – nộp ngay!", "⏳ Proof deadline soon – submit now!"), urgentColor) }
                         items(urgent, key = { it.id }) { e -> EventCard(e, term, now, onClick = { editing = e }) }
-                        if (upcoming.isNotEmpty()) item { GroupTitle("📅 Sắp tới") }
+                        if (upcoming.isNotEmpty()) item { GroupTitle(tr("📅 Sắp tới", "📅 Upcoming")) }
                         items(upcoming, key = { it.id }) { e -> EventCard(e, term, now, onClick = { editing = e }) }
-                        if (missed.isNotEmpty()) item { GroupTitle("⌛ Đã qua – chưa tích tham gia") }
+                        if (missed.isNotEmpty()) item { GroupTitle(tr("⌛ Đã qua – chưa tích tham gia", "⌛ Past – not ticked attended")) }
                         items(missed, key = { it.id }) { e -> EventCard(e, term, now, onClick = { editing = e }) }
-                        if (attended.isNotEmpty()) item { GroupTitle("✅ Đã tham gia") }
+                        if (attended.isNotEmpty()) item { GroupTitle(tr("✅ Đã tham gia", "✅ Attended")) }
                         items(attended, key = { it.id }) { e -> EventCard(e, term, now, onClick = { editing = e }) }
                     }
                 }
@@ -151,7 +154,7 @@ fun DrlEventsTab(onDelete: (DrlEvent) -> Unit) {
                     editing = DrlEvent(0, term.id, "", "", 0, c.timeInMillis, endMillis = endOfDay(c.timeInMillis))
                 },
                 icon = { Icon(Icons.Default.Add, contentDescription = null) },
-                text = { Text("Sự kiện") },
+                text = { Text(tr("Sự kiện", "Event")) },
                 modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
             )
         }
@@ -205,7 +208,7 @@ private fun EventCard(e: DrlEvent, term: DrlTerm, now: Long, onClick: () -> Unit
                 if (e.location.isNotBlank()) Text("📍 ${e.location}", style = MaterialTheme.typography.bodySmall)
                 crit?.let {
                     Text(
-                        "🏅 Mục ${it.code}: ${it.title} (hiện $cur/${it.max})",
+                        tr("🏅 Mục ", "🏅 Item ") + "${it.code}: ${it.title} (" + tr("hiện", "now") + " $cur/${it.max})",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 2,
@@ -215,25 +218,25 @@ private fun EventCard(e: DrlEvent, term: DrlTerm, now: Long, onClick: () -> Unit
                     Text(relative(e.timeMillis, now), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                 }
                 if (e.hasEnd) {
-                    Text("⏳ Kết thúc: ${weekdayVi(e.endMillis)}, ${fmtTime(e.endMillis)} · ${fmtDate(e.endMillis).substringAfter(", ")}")
+                    Text(tr("⏳ Kết thúc: ", "⏳ Ends: ") + "${weekdayVi(e.endMillis)}, ${fmtTime(e.endMillis)} · ${fmtDate(e.endMillis).substringAfter(", ")}")
                     val (status, color) = when {
-                        e.proofSubmitted -> "📎 Đã nộp minh chứng" to Color(0xFF2E7D32)
-                        e.endMillis <= now -> "Đã hết hạn nộp minh chứng" to MaterialTheme.colorScheme.onSurfaceVariant
-                        e.endMillis - now <= 24 * 3600_000L -> "Nộp minh chứng gấp · ${relative(e.endMillis, now)}" to urgentColor
-                        else -> "Nộp minh chứng trước giờ kết thúc · ${relative(e.endMillis, now)}" to MaterialTheme.colorScheme.primary
+                        e.proofSubmitted -> tr("📎 Đã nộp minh chứng", "📎 Proof submitted") to Color(0xFF2E7D32)
+                        e.endMillis <= now -> tr("Đã hết hạn nộp minh chứng", "Proof deadline passed") to MaterialTheme.colorScheme.onSurfaceVariant
+                        e.endMillis - now <= 24 * 3600_000L -> tr("Nộp minh chứng gấp · ", "Submit proof now · ") + relative(e.endMillis, now) to urgentColor
+                        else -> tr("Nộp minh chứng trước giờ kết thúc · ", "Submit proof before it ends · ") + relative(e.endMillis, now) to MaterialTheme.colorScheme.primary
                     }
                     Text(status, style = MaterialTheme.typography.labelSmall, color = color, fontWeight = FontWeight.Bold)
                     if (e.proofSubmitted || e.endMillis > now) {
                         FilterChip(
                             selected = e.proofSubmitted,
                             onClick = { ItemManager.setProofSubmitted(ctx, e, !e.proofSubmitted) },
-                            label = { Text("Đã nộp minh chứng") },
+                            label = { Text(tr("Đã nộp minh chứng", "Proof submitted")) },
                         )
                     }
                 }
             }
             Text(
-                "+${e.points}đ",
+                "+${e.points}" + tr("đ", " pts"),
                 fontWeight = FontWeight.Bold,
                 color = if (e.attended) Color(0xFF2E7D32) else MaterialTheme.colorScheme.primary,
             )
@@ -267,19 +270,19 @@ private fun DrlEventDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (isNew) "Thêm sự kiện ĐRL" else "Sửa sự kiện ĐRL") },
+        title = { Text(if (isNew) tr("Thêm sự kiện ĐRL", "Add conduct event") else tr("Sửa sự kiện ĐRL", "Edit conduct event")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
                     value = title, onValueChange = { title = it; error = null },
-                    label = { Text("Tên hoạt động") }, modifier = Modifier.fillMaxWidth(),
+                    label = { Text(tr("Tên hoạt động", "Activity name")) }, modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedButton(onClick = { picking = true }, modifier = Modifier.fillMaxWidth()) {
-                    Text(crit?.let { "🏅 ${it.code} · ${it.title}" } ?: "🏅 Chọn tiêu chí sẽ đạt được", maxLines = 3)
+                    Text(crit?.let { "🏅 ${it.code} · ${it.title}" } ?: tr("🏅 Chọn tiêu chí sẽ đạt được", "🏅 Pick the criterion it counts for"), maxLines = 3)
                 }
                 crit?.let {
                     Text(
-                        "Tối đa ${it.max}đ · hiện đã có ${term.itemScore(it)}đ",
+                        tr("Tối đa ${it.max}đ · hiện đã có ${term.itemScore(it)}đ", "Max ${it.max} pts · currently ${term.itemScore(it)}"),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -287,21 +290,21 @@ private fun DrlEventDialog(
                 OutlinedTextField(
                     value = points,
                     onValueChange = { s -> points = s.filter { it.isDigit() }.take(2); error = null },
-                    label = { Text("Số điểm sẽ đạt được") }, singleLine = true,
+                    label = { Text(tr("Số điểm sẽ đạt được", "Points to earn")) }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Text("Bắt đầu", style = MaterialTheme.typography.labelLarge)
+                Text(tr("Bắt đầu", "Start"), style = MaterialTheme.typography.labelLarge)
                 DateTimeRow(time) { time = it; error = null }
-                Text("Kết thúc (hạn nộp minh chứng)", style = MaterialTheme.typography.labelLarge)
+                Text(tr("Kết thúc (hạn nộp minh chứng)", "End (proof deadline)"), style = MaterialTheme.typography.labelLarge)
                 if (end == 0L) {
                     OutlinedButton(onClick = { end = endOfDay(time).coerceAtLeast(time + 3600_000L) }, modifier = Modifier.fillMaxWidth()) {
-                        Text("＋ Thêm thời gian kết thúc")
+                        Text(tr("＋ Thêm thời gian kết thúc", "＋ Add end time"))
                     }
                 } else {
                     DateTimeRow(end, onClear = { end = 0L }) { end = it; error = null }
                     Text(
-                        "Quá giờ kết thúc sẽ không gửi được minh chứng. App sẽ nhắc bạn bổ sung minh chứng trước:",
+                        tr("Quá giờ kết thúc sẽ không gửi được minh chứng. App sẽ nhắc bạn bổ sung minh chứng trước:", "After the end time you can't submit proof. The app reminds you before:"),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -312,14 +315,14 @@ private fun DrlEventDialog(
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { proofDone = !proofDone }) {
                         Checkbox(checked = proofDone, onCheckedChange = { proofDone = it })
-                        Text("Đã nộp minh chứng (tắt nhắc)")
+                        Text(tr("Đã nộp minh chứng (tắt nhắc)", "Proof submitted (stop reminders)"))
                     }
                 }
                 OutlinedTextField(
                     value = location, onValueChange = { location = it },
-                    label = { Text("Địa điểm (vd: Hội trường C2)") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    label = { Text(tr("Địa điểm (vd: Hội trường C2)", "Location (e.g. Hall C2)")) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                 )
-                Text("Nhắc trước giờ bắt đầu", style = MaterialTheme.typography.labelLarge)
+                Text(tr("Nhắc trước giờ bắt đầu", "Remind before start"), style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(15, 30, 60, 120, 1440).forEach { m ->
                         FilterChip(selected = before == m, onClick = { before = m }, label = { Text(beforeLabel(m)) })
@@ -327,7 +330,7 @@ private fun DrlEventDialog(
                 }
                 OutlinedTextField(
                     value = note, onValueChange = { note = it },
-                    label = { Text("Ghi chú (mang thẻ SV, đăng ký trước…)") }, modifier = Modifier.fillMaxWidth(),
+                    label = { Text(tr("Ghi chú (mang thẻ SV, đăng ký trước…)", "Note (bring student ID, register first…)")) }, modifier = Modifier.fillMaxWidth(),
                 )
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
@@ -336,11 +339,11 @@ private fun DrlEventDialog(
             TextButton(onClick = {
                 val pts = points.toIntOrNull() ?: 0
                 error = when {
-                    title.isBlank() -> "Nhập tên hoạt động"
-                    crit == null -> "Chọn tiêu chí"
-                    pts <= 0 -> "Nhập số điểm"
-                    pts > crit.max -> "Tiêu chí này tối đa ${crit.max} điểm"
-                    end != 0L && end <= time -> "Thời gian kết thúc phải sau thời gian bắt đầu"
+                    title.isBlank() -> tr("Nhập tên hoạt động", "Enter an activity name")
+                    crit == null -> tr("Chọn tiêu chí", "Pick a criterion")
+                    pts <= 0 -> tr("Nhập số điểm", "Enter points")
+                    pts > crit.max -> tr("Tiêu chí này tối đa ${crit.max} điểm", "This criterion allows at most ${crit.max} pts")
+                    end != 0L && end <= time -> tr("Thời gian kết thúc phải sau thời gian bắt đầu", "End time must be after the start")
                     else -> null
                 }
                 if (error == null) {
@@ -370,7 +373,7 @@ private fun DrlEventDialog(
     if (picking) {
         AlertDialog(
             onDismissRequest = { picking = false },
-            title = { Text("Chọn tiêu chí") },
+            title = { Text(tr("Chọn tiêu chí", "Pick a criterion")) },
             text = {
                 LazyColumn(Modifier.heightIn(max = 460.dp)) {
                     DRL_TEMPLATE.forEach { section ->
@@ -393,7 +396,7 @@ private fun DrlEventDialog(
                                 ) {
                                     Text("${c.code} ${c.title}", style = MaterialTheme.typography.bodyMedium)
                                     Text(
-                                        "$cur/${c.max}đ" + if (cur >= c.max) " · đã đủ" else "",
+                                        "$cur/${c.max}" + tr("đ", " pts") + if (cur >= c.max) tr(" · đã đủ", " · full") else "",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = if (cur >= c.max) Color(0xFF2E7D32) else MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
