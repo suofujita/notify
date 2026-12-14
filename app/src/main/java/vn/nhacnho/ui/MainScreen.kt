@@ -115,6 +115,7 @@ enum class Section(val icon: String, val label: String) {
     STUDY("🎓", "Kết quả học tập"),
     DRL("🏅", "Điểm rèn luyện"),
     RECORDER("🎙", "Ghi âm"),
+    PDF("📄", "Đọc PDF"),
     CALC("🧮", "Máy tính"),
     TRASH("🗑", "Thùng rác");
 
@@ -267,10 +268,11 @@ fun MainScreen(resumeTick: Int, openId: Int, onOpenHandled: () -> Unit) {
             },
         ) { pad ->
             Column(Modifier.padding(pad).fillMaxSize()) {
-                if (section != Section.CALC) PermissionBanners(resumeTick)
+                if (section != Section.CALC && section != Section.PDF) PermissionBanners(resumeTick)
                 when (section) {
                     Section.HOME -> HomeScreen(onOpen = { section = it })
                     Section.CALC -> CalculatorScreen()
+                    Section.PDF -> PdfScreen()
                     Section.CLASSES -> ClassesScreen(classesTab) { classesTab = it }
                     Section.CALENDAR -> CalendarScreen(
                         day = calDay,
