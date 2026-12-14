@@ -125,6 +125,7 @@ enum class Section(val icon: String, private val vi: String, private val en: Str
     EXPENSES("💸", "Chi tiêu", "Expenses"),
     STUDY("🎓", "Kết quả học tập", "Grades"),
     DRL("🏅", "Điểm rèn luyện", "Conduct score"),
+    QR("🔳", "Mã QR", "QR codes"),
     WISHES("🪷", "Điều ước", "Wishes"),
     RECORDER("🎙", "Ghi âm", "Recorder"),
     PDF("📄", "Đọc PDF", "PDF reader"),
@@ -318,11 +319,12 @@ fun MainScreen(resumeTick: Int, openId: Int, onOpenHandled: () -> Unit) {
             },
         ) { pad ->
             Column(Modifier.padding(pad).fillMaxSize()) {
-                if (section != Section.CALC && section != Section.PDF) PermissionBanners(resumeTick)
+                if (section != Section.CALC && section != Section.PDF && section != Section.QR) PermissionBanners(resumeTick)
                 when (section) {
                     Section.HOME -> HomeScreen(onOpen = { section = it })
                     Section.CALC -> CalculatorScreen()
                     Section.PDF -> PdfScreen()
+                    Section.QR -> QrScreen()
                     Section.CLASSES -> ClassesScreen(classesTab) { classesTab = it }
                     Section.EXAMS -> ExamsScreen()
                     Section.WISHES -> WishesScreen()
