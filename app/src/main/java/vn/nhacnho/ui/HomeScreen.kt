@@ -365,13 +365,13 @@ private fun CatSoundDialog(current: List<String>, onDismiss: () -> Unit, onChang
             TextButton(onClick = {
                 Media.delete(current - list.toSet())
                 onChange(list)
-            }) { Text("Lưu") }
+            }) { Text(tr("Lưu", "Save")) }
         },
         dismissButton = {
             TextButton(onClick = {
                 Media.delete(list - current.toSet())
                 onDismiss()
-            }) { Text("Huỷ") }
+            }) { Text(tr("Huỷ", "Cancel")) }
         },
     )
 }

@@ -139,14 +139,14 @@ fun CalendarScreen(
             when (item.type) {
                 ItemType.REMINDER -> if (dayKey(item.timeMillis) == day) add(
                     CalEntry(
-                        CalKind.REMINDER, minuteOf(item.timeMillis), "🔔", item.title.ifBlank { "Nhắc nhở" },
+                        CalKind.REMINDER, minuteOf(item.timeMillis), "🔔", item.title.ifBlank { tr("Nhắc nhở", "Reminder") },
                         listOfNotNull(fmtTime(item.timeMillis), item.note.takeIf { it.isNotBlank() }).joinToString(" · "),
                         done = !item.enabled || item.timeMillis <= now,
                     ) { onOpenItem(item) },
                 )
                 ItemType.EVENT -> if (dayKey(item.timeMillis) == day) add(
                     CalEntry(
-                        CalKind.EVENT, minuteOf(item.timeMillis), "📅", item.title.ifBlank { "Sự kiện" },
+                        CalKind.EVENT, minuteOf(item.timeMillis), "📅", item.title.ifBlank { tr("Sự kiện", "Event") },
                         listOfNotNull(fmtTime(item.timeMillis), item.location.takeIf { it.isNotBlank() }?.let { "📍 $it" })
                             .joinToString(" · "),
                         done = item.timeMillis < now,
@@ -160,7 +160,7 @@ fun CalendarScreen(
                     }
                     if (show) add(
                         CalEntry(
-                            CalKind.ALARM, item.hour * 60 + item.minute, "⏰", item.title.ifBlank { "Báo thức" },
+                            CalKind.ALARM, item.hour * 60 + item.minute, "⏰", item.title.ifBlank { tr("Báo thức", "Alarm") },
                             "%02d:%02d · %s".format(item.hour, item.minute, vn.nhacnho.repeatText(item.repeatDays)),
                             done = !item.enabled,
                         ) { onOpenItem(item) },
@@ -171,7 +171,7 @@ fun CalendarScreen(
         drlEvents.filter { dayKey(it.timeMillis) == day }.forEach { e ->
             add(
                 CalEntry(
-                    CalKind.DRL, minuteOf(e.timeMillis), "🏅", e.title.ifBlank { "Sự kiện ĐRL" },
+                    CalKind.DRL, minuteOf(e.timeMillis), "🏅", e.title.ifBlank { tr("Sự kiện ĐRL", "Conduct event") },
                     drlSub(e), done = e.attended || e.timeMillis < now,
                 ) { onOpen(Section.DRL) },
             )
@@ -183,7 +183,7 @@ fun CalendarScreen(
                     listOf(
                         cs.timeText,
                         cs.room.takeIf { it.isNotEmpty() }?.let { "📍 $it" },
-                        "Tuần ${cs.week}",
+                        tr("Tuần ${cs.week}", "Week ${cs.week}"),
                         cs.changeNote.takeIf { it.isNotEmpty() }?.let { "🔁 $it" },
                         attendText(att[cs.key]).takeIf { it.isNotEmpty() },
                     ).filterNotNull().joinToString(" · "),
@@ -204,7 +204,7 @@ fun CalendarScreen(
             add(
                 CalEntry(
                     CalKind.CLASS, null, "🚫", c.title,
-                    ch.toDay?.let { "Buổi này chuyển sang ${vn.nhacnho.dayShort(it)}" } ?: "Buổi này nghỉ",
+                    ch.toDay?.let { tr("Buổi này chuyển sang ${vn.nhacnho.dayShort(it)}", "Moved to ${vn.nhacnho.dayShort(it)}") } ?: tr("Buổi này nghỉ", "Cancelled"),
                     done = true,
                 ) { },
             )
@@ -213,15 +213,15 @@ fun CalendarScreen(
         if (dayNotes.isNotEmpty()) add(
             CalEntry(
                 CalKind.NOTE, null, "📒",
-                if (dayNotes.size == 1) "1 ghi chú" else "${dayNotes.size} ghi chú",
+                if (dayNotes.size == 1) tr("1 ghi chú", "1 note") else tr("${dayNotes.size} ghi chú", "${dayNotes.size} notes"),
                 dayNotes.first().text.lineSequence().firstOrNull().orEmpty(), done = false,
             ) { onOpen(Section.NOTES) },
         )
         val dayExp = expenses.filter { it.day == day }
         if (dayExp.isNotEmpty()) add(
             CalEntry(
-                CalKind.EXPENSE, null, "💸", "Chi tiêu: ${vnd(dayExp.sumOf { it.amount })}",
-                dayExp.map { it.category }.distinct().joinToString(", "), done = false,
+                CalKind.EXPENSE, null, "💸", tr("Chi tiêu: ", "Spent: ") + vnd(dayExp.sumOf { it.amount }),
+                dayExp.map { vn.nhacnho.categoryLabel(it.category) }.distinct().joinToString(", "), done = false,
             ) { onOpen(Section.EXPENSES) },
         )
     }.sortedWith(compareBy<CalEntry> { it.minuteOfDay ?: Int.MAX_VALUE }.thenBy { it.kind.ordinal })
@@ -244,14 +244,14 @@ fun CalendarScreen(
                     modifier = Modifier.weight(1f),
                 )
                 if (day == today) {
-                    Text("Hôm nay", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+                    Text(tr("Hôm nay", "Today"), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
                 }
             }
         }
         if (entries.isEmpty()) {
             item(key = "empty") {
                 Text(
-                    "Ngày này chưa có gì. Bấm + để thêm sự kiện.",
+                    tr("Ngày này chưa có gì. Bấm + để thêm sự kiện.", "Nothing on this day. Tap + to add an event."),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(vertical = 16.dp),
                 )
@@ -286,7 +286,7 @@ private fun MonthGrid(day: String, today: String, marks: Map<String, Set<CalKind
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = { shiftMonth(-1) }) { Text("◀") }
                 Text(
-                    "Tháng ${month + 1}/$year",
+                    tr("Tháng ${month + 1}/$year", java.time.Month.of(month + 1).getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH) + " $year"),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f),
@@ -296,20 +296,20 @@ private fun MonthGrid(day: String, today: String, marks: Map<String, Set<CalKind
             }
             if (day != today) {
                 Text(
-                    "Về hôm nay",
+                    tr("Về hôm nay", "Back to today"),
                     color = MaterialTheme.colorScheme.primary,
                     style = MaterialTheme.typography.labelMedium,
                     modifier = Modifier.align(Alignment.CenterHorizontally).clickable { onDayChange(today) }.padding(4.dp),
                 )
             }
             Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
-                listOf("T2", "T3", "T4", "T5", "T6", "T7", "CN").forEach {
+                weekdayHeaders().forEachIndexed { i, it ->
                     Text(
                         it,
                         modifier = Modifier.weight(1f),
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                         style = MaterialTheme.typography.labelMedium,
-                        color = if (it == "CN") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (i == 6) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
@@ -381,8 +381,9 @@ private fun DayCell(dom: Int, selected: Boolean, isToday: Boolean, sunday: Boole
 @Composable
 private fun Legend() {
     val labels = listOf(
-        CalKind.EXAM to "Thi", CalKind.CLASS to "Học", CalKind.REMINDER to "Nhắc nhở", CalKind.EVENT to "Sự kiện", CalKind.DRL to "ĐRL",
-        CalKind.NOTE to "Ghi chú", CalKind.EXPENSE to "Chi tiêu",
+        CalKind.EXAM to tr("Thi", "Exam"), CalKind.CLASS to tr("Học", "Class"), CalKind.REMINDER to tr("Nhắc nhở", "Reminder"),
+        CalKind.EVENT to tr("Sự kiện", "Event"), CalKind.DRL to tr("ĐRL", "Conduct"),
+        CalKind.NOTE to tr("Ghi chú", "Note"), CalKind.EXPENSE to tr("Chi tiêu", "Expense"),
     )
     FlowRow(
         Modifier.fillMaxWidth().padding(horizontal = 4.dp),
@@ -420,7 +421,7 @@ private fun EntryCard(e: CalEntry) {
                 }
             }
             Text(
-                e.minuteOfDay?.let { "%02d:%02d".format(it / 60, it % 60) } ?: "Cả ngày",
+                e.minuteOfDay?.let { "%02d:%02d".format(it / 60, it % 60) } ?: tr("Cả ngày", "All day"),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.primary,
             )
@@ -442,6 +443,6 @@ private fun oneShotAlarmTime(item: Item, now: Long): Long? =
 private fun drlSub(e: DrlEvent): String = listOfNotNull(
     fmtTime(e.timeMillis),
     e.location.takeIf { it.isNotBlank() }?.let { "📍 $it" },
-    "+${e.points} điểm" + (if (e.criterion.isNotBlank()) " (mục ${e.criterion})" else ""),
-    if (e.attended) "✓ Đã tham gia" else null,
+    tr("+${e.points} điểm", "+${e.points} pts") + (if (e.criterion.isNotBlank()) tr(" (mục ${e.criterion})", " (item ${e.criterion})") else ""),
+    if (e.attended) tr("✓ Đã tham gia", "✓ Attended") else null,
 ).joinToString(" · ")

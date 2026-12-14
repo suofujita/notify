@@ -92,7 +92,10 @@ private fun daysInMonth(month: String): Int = Calendar.getInstance().apply {
     set(month.substring(0, 4).toInt(), month.substring(5, 7).toInt() - 1, 1)
 }.getActualMaximum(Calendar.DAY_OF_MONTH)
 
-private fun monthLabel(month: String) = "Tháng ${month.substring(5, 7).toInt()}/${month.substring(0, 4)}"
+private fun monthLabel(month: String) = tr(
+    "Tháng ${month.substring(5, 7).toInt()}/${month.substring(0, 4)}",
+    java.time.Month.of(month.substring(5, 7).toInt()).getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH) + " " + month.substring(0, 4),
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -110,7 +113,7 @@ fun ExpensesScreen(onDelete: (Expense) -> Unit) {
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
-                listOf("Theo ngày", "Theo tháng").forEachIndexed { i, label ->
+                listOf(tr("Theo ngày", "By day"), tr("Theo tháng", "By month")).forEachIndexed { i, label ->
                     SegmentedButton(
                         selected = mode == i,
                         onClick = {
@@ -136,7 +139,7 @@ fun ExpensesScreen(onDelete: (Expense) -> Unit) {
                 )
                 val monthTotal = active.filter { monthOf(it.day) == monthOf(day) }.sumOf { it.amount }
                 Text(
-                    "Cả ${monthLabel(monthOf(day)).lowercase()}: ${vnd(monthTotal)}",
+                    tr("Cả ${monthLabel(monthOf(day)).lowercase()}: ", "All of ${monthLabel(monthOf(day))}: ") + vnd(monthTotal),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.align(Alignment.CenterHorizontally),
@@ -144,7 +147,7 @@ fun ExpensesScreen(onDelete: (Expense) -> Unit) {
                 HorizontalDivider(Modifier.padding(top = 8.dp))
                 if (list.isEmpty()) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text("Chưa có khoản chi nào ngày này.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(tr("Chưa có khoản chi nào ngày này.", "No expenses this day."), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 } else {
                     LazyColumn(
@@ -155,7 +158,7 @@ fun ExpensesScreen(onDelete: (Expense) -> Unit) {
                             Card(Modifier.fillMaxWidth().clickable { editing = e }) {
                                 Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Column(Modifier.weight(1f)) {
-                                        Text(e.category, style = MaterialTheme.typography.titleSmall)
+                                        Text(vn.nhacnho.categoryLabel(e.category), style = MaterialTheme.typography.titleSmall)
                                         if (e.note.isNotBlank()) {
                                             Text(
                                                 e.note,
@@ -200,13 +203,13 @@ fun ExpensesScreen(onDelete: (Expense) -> Unit) {
                         modifier = Modifier.align(Alignment.CenterHorizontally),
                     )
                     Text(
-                        "Trung bình ${vnd(if (daysSoFar > 0) total / daysSoFar else 0)}/ngày",
+                        tr("Trung bình ", "Average ") + vnd(if (daysSoFar > 0) total / daysSoFar else 0) + tr("/ngày", "/day"),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.align(Alignment.CenterHorizontally),
                     )
 
-                    SectionTitle("Chi theo ngày (chạm cột để xem ngày đó)")
+                    SectionTitle(tr("Chi theo ngày (chạm cột để xem ngày đó)", "Daily spending (tap a bar to open that day)"))
                     BarChart(
                         values = perDay,
                         labels = (1..nDays).map { "$it" },
@@ -219,22 +222,22 @@ fun ExpensesScreen(onDelete: (Expense) -> Unit) {
                         modifier = Modifier.fillMaxWidth().height(180.dp).padding(horizontal = 12.dp),
                     )
 
-                    SectionTitle("6 tháng gần đây")
+                    SectionTitle(tr("6 tháng gần đây", "Last 6 months"))
                     val months = (5 downTo 0).map { shiftMonth(month, -it) }
                     BarChart(
                         values = months.map { m -> active.filter { monthOf(it.day) == m }.sumOf { it.amount } },
-                        labels = months.map { "T${it.substring(5, 7).toInt()}" },
+                        labels = months.map { tr("T", "M") + it.substring(5, 7).toInt() },
                         highlight = 5,
                         onBarClick = { i -> month = months[i] },
                         modifier = Modifier.fillMaxWidth().height(160.dp).padding(horizontal = 12.dp),
                     )
 
-                    SectionTitle("Theo loại")
+                    SectionTitle(tr("Theo loại", "By category"))
                     val byCat = inMonth.groupBy { it.category }.mapValues { (_, v) -> v.sumOf { it.amount } }
                         .toList().sortedByDescending { it.second }
                     if (byCat.isEmpty()) {
                         Text(
-                            "Chưa có khoản chi nào trong tháng.",
+                            tr("Chưa có khoản chi nào trong tháng.", "No expenses this month."),
                             Modifier.padding(horizontal = 16.dp),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -243,7 +246,7 @@ fun ExpensesScreen(onDelete: (Expense) -> Unit) {
                         val frac = if (total > 0) sum.toFloat() / total else 0f
                         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
                             Row {
-                                Text(cat, Modifier.weight(1f))
+                                Text(vn.nhacnho.categoryLabel(cat), Modifier.weight(1f))
                                 Text("${vnd(sum)} · ${(frac * 100).toInt()}%", style = MaterialTheme.typography.labelLarge)
                             }
                             LinearProgressIndicator(
@@ -258,7 +261,7 @@ fun ExpensesScreen(onDelete: (Expense) -> Unit) {
         ExtendedFloatingActionButton(
             onClick = { editing = Expense(0, if (mode == 0) day else dayKey(System.currentTimeMillis()), 0L, EXPENSE_CATEGORIES.first()) },
             icon = { Icon(Icons.Default.Add, contentDescription = null) },
-            text = { Text("Khoản chi") },
+            text = { Text(tr("Khoản chi", "Expense")) },
             modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
         )
     }
@@ -364,7 +367,7 @@ private fun ExpenseDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (isNew) "Thêm khoản chi" else "Sửa khoản chi") },
+        title = { Text(if (isNew) tr("Thêm khoản chi", "Add expense") else tr("Sửa khoản chi", "Edit expense")) },
         text = {
             Column(
                 Modifier.verticalScroll(rememberScrollState()),
@@ -373,7 +376,7 @@ private fun ExpenseDialog(
                 OutlinedTextField(
                     value = amount,
                     onValueChange = { s -> amount = s.filter { it.isDigit() }.take(12); error = null },
-                    label = { Text("Số tiền (₫)") },
+                    label = { Text(tr("Số tiền (₫)", "Amount (₫)")) },
                     supportingText = { if (value > 0) Text(vnd(value)) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
@@ -384,16 +387,16 @@ private fun ExpenseDialog(
                         AssistChip(onClick = { amount = (value + add).toString() }, label = { Text("+${shortVnd(add)}") })
                     }
                 }
-                Text("Loại", style = MaterialTheme.typography.labelLarge)
+                Text(tr("Loại", "Category"), style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     EXPENSE_CATEGORIES.forEach { c ->
-                        FilterChip(selected = category == c, onClick = { category = c }, label = { Text(c) })
+                        FilterChip(selected = category == c, onClick = { category = c }, label = { Text(vn.nhacnho.categoryLabel(c)) })
                     }
                 }
                 OutlinedTextField(
                     value = note,
                     onValueChange = { note = it },
-                    label = { Text("Ghi chú (vd: cơm trưa, xăng…)") },
+                    label = { Text(tr("Ghi chú (vd: cơm trưa, xăng…)", "Note (e.g. lunch, fuel…)")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -410,11 +413,11 @@ private fun ExpenseDialog(
         confirmButton = {
             TextButton(onClick = {
                 if (value <= 0) {
-                    error = "Nhập số tiền"
+                    error = tr("Nhập số tiền", "Enter an amount")
                     return@TextButton
                 }
                 onSave(initial.copy(amount = value, category = category, note = note.trim(), day = day))
-            }) { Text("Lưu") }
+            }) { Text(tr("Lưu", "Save")) }
         },
         dismissButton = {
             Row {
@@ -422,9 +425,9 @@ private fun ExpenseDialog(
                     TextButton(
                         onClick = { onDelete(initial) },
                         colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                    ) { Text("Xoá") }
+                    ) { Text(tr("Xoá", "Delete")) }
                 }
-                TextButton(onClick = onDismiss) { Text("Huỷ") }
+                TextButton(onClick = onDismiss) { Text(tr("Huỷ", "Cancel")) }
             }
         },
     )

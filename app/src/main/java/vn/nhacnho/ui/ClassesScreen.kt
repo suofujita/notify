@@ -269,11 +269,11 @@ fun SessionDialog(s: ClassSession, onDismiss: () -> Unit) {
                 }
                 OutlinedTextField(
                     value = note, onValueChange = { note = it },
-                    label = { Text("Ghi chú") }, modifier = Modifier.fillMaxWidth(),
+                    label = { Text(tr("Ghi chú", "Note")) }, modifier = Modifier.fillMaxWidth(),
                 )
             }
         },
-        confirmButton = { TextButton(onClick = { save(cur); onDismiss() }) { Text("Xong") } },
+        confirmButton = { TextButton(onClick = { save(cur); onDismiss() }) { Text(tr("Xong", "Done")) } },
     )
 }
 
@@ -577,8 +577,8 @@ private fun ImportDialog(cur: TimetableState, onDismiss: () -> Unit, onSave: (Ti
                 onClick = {
                     onSave(TimetableState(term.ifBlank { cur.term }, week1FromCurrent(today, weekNum!!), text.trim()))
                 },
-            ) { Text("Lưu") }
+            ) { Text(tr("Lưu", "Save")) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Huỷ") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Huỷ", "Cancel")) } },
     )
 }

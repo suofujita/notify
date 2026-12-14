@@ -335,7 +335,7 @@ fun EditDialog(
                     }
                 }
                 commit(item)
-            }) { Text("Lưu") }
+            }) { Text(tr("Lưu", "Save")) }
         },
         dismissButton = {
             Row {
@@ -343,9 +343,9 @@ fun EditDialog(
                     TextButton(
                         onClick = { onDelete(initial) },
                         colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                    ) { Text("Xoá") }
+                    ) { Text(tr("Xoá", "Delete")) }
                 }
-                TextButton(onClick = { if (recorder != null) stopRec(); cancel() }) { Text("Huỷ") }
+                TextButton(onClick = { if (recorder != null) stopRec(); cancel() }) { Text(tr("Huỷ", "Cancel")) }
             }
         },
     )

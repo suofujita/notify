@@ -179,10 +179,10 @@ fun accumulatedCredits(courses: List<Course>): Int =
 
 /** Xếp loại học lực theo điểm trung bình thang 4. */
 fun academicRank(gpa: Double): String = when {
-    gpa >= 3.6 -> "Xuất sắc"
-    gpa >= 3.2 -> "Giỏi"
-    gpa >= 2.5 -> "Khá"
-    gpa >= 2.0 -> "Trung bình"
-    gpa >= 1.0 -> "Yếu"
-    else -> "Kém"
+    gpa >= 3.6 -> tr("Xuất sắc", "Excellent")
+    gpa >= 3.2 -> tr("Giỏi", "Very good")
+    gpa >= 2.5 -> tr("Khá", "Good")
+    gpa >= 2.0 -> tr("Trung bình", "Average")
+    gpa >= 1.0 -> tr("Yếu", "Weak")
+    else -> tr("Kém", "Poor")
 }

@@ -352,7 +352,7 @@ private fun DrlEventDialog(
                         ),
                     )
                 }
-            }) { Text("Lưu") }
+            }) { Text(tr("Lưu", "Save")) }
         },
         dismissButton = {
             Row {
@@ -360,9 +360,9 @@ private fun DrlEventDialog(
                     TextButton(
                         onClick = { onDelete(initial) },
                         colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                    ) { Text("Xoá") }
+                    ) { Text(tr("Xoá", "Delete")) }
                 }
-                TextButton(onClick = onDismiss) { Text("Huỷ") }
+                TextButton(onClick = onDismiss) { Text(tr("Huỷ", "Cancel")) }
             }
         },
     )
@@ -404,7 +404,7 @@ private fun DrlEventDialog(
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { picking = false }) { Text("Đóng") } },
+            confirmButton = { TextButton(onClick = { picking = false }) { Text(tr("Đóng", "Close")) } },
         )
     }
 }

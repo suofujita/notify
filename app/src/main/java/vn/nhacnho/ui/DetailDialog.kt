@@ -45,7 +45,7 @@ fun DetailDialog(item: Item, onDismiss: () -> Unit, onEdit: () -> Unit) {
                 )
                 if (item.type == ItemType.EVENT) {
                     if (item.location.isNotBlank()) Text("📍 ${item.location}")
-                    Text("🔔 Báo trước ${beforeLabel(item.remindBeforeMin)}")
+                    Text(tr("🔔 Báo trước ", "🔔 Remind ") + beforeLabel(item.remindBeforeMin))
                 }
                 if (item.audioPath.isNotEmpty()) AudioPlayerRow(item.audioPath)
                 if (item.note.isNotBlank()) Text(item.note, style = MaterialTheme.typography.bodyMedium)
@@ -61,7 +61,7 @@ fun DetailDialog(item: Item, onDismiss: () -> Unit, onEdit: () -> Unit) {
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onEdit) { Text("Sửa") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Đóng") } },
+        confirmButton = { TextButton(onClick = onEdit) { Text(tr("Sửa", "Edit")) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Đóng", "Close")) } },
     )
 }

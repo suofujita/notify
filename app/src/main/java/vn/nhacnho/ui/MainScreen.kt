@@ -68,6 +68,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.key
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.layout.height
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -78,6 +83,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import vn.nhacnho.AlarmScheduler
+import vn.nhacnho.Lang
 import vn.nhacnho.Item
 import vn.nhacnho.ItemManager
 import vn.nhacnho.ItemType
@@ -162,7 +168,7 @@ fun MainScreen(resumeTick: Int, openId: Int, onOpenHandled: () -> Unit) {
             snackbar.currentSnackbarData?.dismiss()
             val r = snackbar.showSnackbar(
                 "Đã chuyển \"$label\" vào thùng rác",
-                actionLabel = "Hoàn tác",
+                actionLabel = tr("Hoàn tác", "Undo"),
                 duration = SnackbarDuration.Short,
             )
             if (r == SnackbarResult.ActionPerformed) restore()
@@ -208,12 +214,14 @@ fun MainScreen(resumeTick: Int, openId: Int, onOpenHandled: () -> Unit) {
         if (drawer.isOpen) scope.launch { drawer.close() } else section = Section.HOME
     }
 
+    // Đổi ngôn ngữ → dựng lại giao diện (giữ mục đang mở)
+    key(Lang.code) {
     ModalNavigationDrawer(
         drawerState = drawer,
         drawerContent = {
-            ModalDrawerSheet {
+            ModalDrawerSheet(Modifier.verticalScroll(rememberScrollState())) {
                 Text(
-                    "Nhắc nhở của mình",
+                    tr("Nhắc nhở của mình", "My reminders"),
                     style = MaterialTheme.typography.titleLarge,
                     modifier = Modifier.padding(start = 24.dp, top = 24.dp, bottom = 12.dp),
                 )
@@ -236,13 +244,16 @@ fun MainScreen(resumeTick: Int, openId: Int, onOpenHandled: () -> Unit) {
                         modifier = Modifier.padding(horizontal = 12.dp),
                     )
                 }
+                HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                LanguagePicker(Modifier.padding(horizontal = 24.dp, vertical = 4.dp))
+                Spacer(Modifier.height(16.dp))
             }
         },
     ) {
         Scaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text(if (section == Section.HOME) "Nhắc nhở của mình" else section.label) },
+                    title = { Text(if (section == Section.HOME) tr("Nhắc nhở của mình", "My reminders") else section.label) },
                     navigationIcon = {
                         IconButton(onClick = { scope.launch { drawer.open() } }) {
                             Icon(Icons.Default.Menu, contentDescription = "Menu")
@@ -263,7 +274,7 @@ fun MainScreen(resumeTick: Int, openId: Int, onOpenHandled: () -> Unit) {
             floatingActionButton = {
                 section.itemType?.let { type ->
                     FloatingActionButton(onClick = { editing = Item.blank(type) }) {
-                        Icon(Icons.Default.Add, contentDescription = "Thêm")
+                        Icon(Icons.Default.Add, contentDescription = tr("Thêm", "Add"))
                     }
                 }
                 if (section == Section.CALENDAR) {
@@ -356,6 +367,7 @@ fun MainScreen(resumeTick: Int, openId: Int, onOpenHandled: () -> Unit) {
                 }
             }
         }
+    }
     }
 
     allItems.firstOrNull { it.id == viewingId && !it.inTrash }?.let { item ->
@@ -540,6 +552,28 @@ private fun Banner(text: String, onFix: () -> Unit) {
             )
             Spacer(Modifier.width(8.dp))
             TextButton(onClick = onFix) { Text("Cấp quyền") }
+        }
+    }
+}
+
+/** 🌐 Tiếng Việt | English — ở cuối menu ☰. */
+@Composable
+fun LanguagePicker(modifier: Modifier = Modifier) {
+    val ctx = LocalContext.current
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(tr("🌐 Ngôn ngữ", "🌐 Language"), style = MaterialTheme.typography.labelLarge)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(Lang.VI to "Tiếng Việt", Lang.EN to "English").forEach { (code, name) ->
+                FilterChip(
+                    selected = Lang.code == code,
+                    onClick = {
+                        Lang.set(ctx, code)
+                        // Thông báo đã hẹn sẽ dùng ngôn ngữ mới khi hiện
+                        vn.nhacnho.ScheduleNotifier.reschedule(ctx)
+                    },
+                    label = { Text(name) },
+                )
+            }
         }
     }
 }

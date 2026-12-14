@@ -50,7 +50,7 @@ import vn.nhacnho.dayToMillis
 
 /**
  * Ghi chú theo ngày: điều khó hiểu / cần nhớ trong ngày, kèm ảnh, file, phân loại.
- * Lọc "Tất cả" theo phân loại sẽ hiện ghi chú của mọi ngày trong phân loại đó.
+ * Lọc tr("Tất cả", "All") theo phân loại sẽ hiện ghi chú của mọi ngày trong phân loại đó.
  */
 @Composable
 fun NotesScreen(onDelete: (Note) -> Unit) {
@@ -84,12 +84,12 @@ fun NotesScreen(onDelete: (Note) -> Unit) {
                     verticalArrangement = Arrangement.Center,
                 ) {
                     Text(
-                        "Chưa có ghi chú nào ngày này.\nGhi lại điều khó hiểu hôm nay nhé!",
+                        tr("Chưa có ghi chú nào ngày này.\nGhi lại điều khó hiểu hôm nay nhé!", "No notes for this day.\nWrite down what puzzled you today!"),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     val recent = daysWithNotes.filter { it != day }.take(5)
                     if (filter == null && recent.isNotEmpty()) {
-                        Text("Ngày có ghi chú:", Modifier.padding(top = 16.dp), style = MaterialTheme.typography.labelLarge)
+                        Text(tr("Ngày có ghi chú:", "Days with notes:"), Modifier.padding(top = 16.dp), style = MaterialTheme.typography.labelLarge)
                         recent.forEach { d -> TextButton(onClick = { day = d }) { Text(fmtDate(dayToMillis(d))) } }
                     }
                 }
@@ -131,7 +131,7 @@ fun NotesScreen(onDelete: (Note) -> Unit) {
         ExtendedFloatingActionButton(
             onClick = { editing = Note(0, if (filter == null) day else dayKey(System.currentTimeMillis()), "", category = filter.orEmpty()) },
             icon = { Icon(Icons.Default.Add, contentDescription = null) },
-            text = { Text("Ghi chú") },
+            text = { Text(tr("Ghi chú", "Note")) },
             modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
         )
     }
@@ -173,7 +173,7 @@ private fun NoteDialog(
 
     AlertDialog(
         onDismissRequest = cancel,
-        title = { Text((if (isNew) "Ghi chú " else "Sửa ghi chú ") + fmtDate(dayToMillis(initial.day))) },
+        title = { Text((if (isNew) tr("Ghi chú ", "Note ") else tr("Sửa ghi chú ", "Edit note ")) + fmtDate(dayToMillis(initial.day))) },
         text = {
             Column(
                 Modifier.verticalScroll(rememberScrollState()),
@@ -182,7 +182,7 @@ private fun NoteDialog(
                 OutlinedTextField(
                     value = text,
                     onValueChange = { text = it; error = null },
-                    label = { Text("Điều gì khó hiểu / cần nhớ?") },
+                    label = { Text(tr("Điều gì khó hiểu / cần nhớ?", "What puzzled you / to remember?")) },
                     minLines = 4,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -201,13 +201,13 @@ private fun NoteDialog(
         confirmButton = {
             TextButton(onClick = {
                 if (text.isBlank() && images.isEmpty() && docs.isEmpty()) {
-                    error = "Ghi chú đang trống"
+                    error = tr("Ghi chú đang trống", "Note is empty")
                     return@TextButton
                 }
                 val note = initial.copy(text = text.trim(), category = category.trim(), images = images, docs = docs)
                 Media.delete((initial.allPaths + newFiles) - note.allPaths)
                 onSave(note)
-            }) { Text("Lưu") }
+            }) { Text(tr("Lưu", "Save")) }
         },
         dismissButton = {
             Row {
@@ -215,9 +215,9 @@ private fun NoteDialog(
                     TextButton(
                         onClick = { onDelete(initial) },
                         colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                    ) { Text("Xoá") }
+                    ) { Text(tr("Xoá", "Delete")) }
                 }
-                TextButton(onClick = cancel) { Text("Huỷ") }
+                TextButton(onClick = cancel) { Text(tr("Huỷ", "Cancel")) }
             }
         },
     )

@@ -123,7 +123,7 @@ fun StudyScreen(onDelete: (Course) -> Unit) {
                 (terms.ifEmpty { listOf(term) }).forEach { t ->
                     FilterChip(selected = term == t, onClick = { selected = t }, label = { Text(t) })
                 }
-                FilterChip(selected = term == ALL, onClick = { selected = ALL }, label = { Text("Tất cả") })
+                FilterChip(selected = term == ALL, onClick = { selected = ALL }, label = { Text(tr("Tất cả", "All")) })
             }
 
             if (tab == 0) {
@@ -615,7 +615,7 @@ private fun CourseDialog(
                         ),
                     )
                 }
-            }) { Text("Lưu") }
+            }) { Text(tr("Lưu", "Save")) }
         },
         dismissButton = {
             Row {
@@ -623,9 +623,9 @@ private fun CourseDialog(
                     TextButton(
                         onClick = { onDelete(initial) },
                         colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                    ) { Text("Xoá") }
+                    ) { Text(tr("Xoá", "Delete")) }
                 }
-                TextButton(onClick = onDismiss) { Text("Huỷ") }
+                TextButton(onClick = onDismiss) { Text(tr("Huỷ", "Cancel")) }
             }
         },
     )

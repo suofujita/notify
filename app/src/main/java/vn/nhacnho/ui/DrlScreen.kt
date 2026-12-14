@@ -328,9 +328,9 @@ private fun DrlBoard(onDelete: (DrlTerm) -> Unit) {
                         repo.upsertDrl(td.copy(name = name.trim(), target = tg))
                     }
                     termDialog = null
-                }) { Text("Lưu") }
+                }) { Text(tr("Lưu", "Save")) }
             },
-            dismissButton = { TextButton(onClick = { termDialog = null }) { Text("Huỷ") } },
+            dismissButton = { TextButton(onClick = { termDialog = null }) { Text(tr("Huỷ", "Cancel")) } },
         )
     }
 }
@@ -479,9 +479,9 @@ private fun LeafDialog(
                 val keep = (p.images + p.docs.map { it.path }).toSet()
                 Media.delete((oldPaths + newFiles) - keep)
                 onSave(value, p)
-            }) { Text("Lưu") }
+            }) { Text(tr("Lưu", "Save")) }
         },
-        dismissButton = { TextButton(onClick = cancel) { Text("Huỷ") } },
+        dismissButton = { TextButton(onClick = cancel) { Text(tr("Huỷ", "Cancel")) } },
     )
 
     if (confirmClear) {
@@ -491,14 +491,14 @@ private fun LeafDialog(
             text = { Text("Xoá mô tả, ảnh và file minh chứng của mục này. Điểm vẫn giữ nguyên.") },
             confirmButton = {
                 TextButton(onClick = {
-                    // Chỉ xoá trên màn hình; bấm "Lưu" mới xoá hẳn file, bấm "Huỷ" thì giữ lại như cũ
+                    // Chỉ xoá trên màn hình; bấm tr("Lưu", "Save") mới xoá hẳn file, bấm tr("Huỷ", "Cancel") thì giữ lại như cũ
                     text = ""
                     images = emptyList()
                     docs = emptyList()
                     confirmClear = false
-                }) { Text("Xoá") }
+                }) { Text(tr("Xoá", "Delete")) }
             },
-            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Huỷ") } },
+            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text(tr("Huỷ", "Cancel")) } },
         )
     }
 }

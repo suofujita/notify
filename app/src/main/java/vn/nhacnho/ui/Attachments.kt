@@ -173,7 +173,7 @@ fun AudioPlayerRow(path: String, onDelete: (() -> Unit)? = null) {
                     player = null
                     playing = false
                     onDelete()
-                }) { Icon(Icons.Default.Delete, contentDescription = "Xoá ghi âm") }
+                }) { Icon(Icons.Default.Delete, contentDescription = tr("Xoá ghi âm", "Delete recording")) }
             }
         }
     }

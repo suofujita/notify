@@ -85,7 +85,7 @@ fun RecorderScreen(onDelete: (Recording) -> Unit) {
     }
 
     val micLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
-        if (ok) RecorderService.start(ctx, filter.orEmpty()) else error = "Cần quyền micro để ghi âm"
+        if (ok) RecorderService.start(ctx, filter.orEmpty()) else error = tr("Cần quyền micro để ghi âm", "Microphone permission needed")
     }
     fun startRecording() {
         error = null
@@ -104,16 +104,16 @@ fun RecorderScreen(onDelete: (Recording) -> Unit) {
             Text(
                 when (state.status) {
                     RecStatus.IDLE ->
-                        if (filter.isNullOrEmpty()) "Bấm nút đỏ để ghi âm" else "Bấm nút đỏ để ghi vào \"$filter\""
-                    RecStatus.RECORDING -> "● Đang ghi – tắt màn hình vẫn ghi"
-                    RecStatus.PAUSED -> "Đã tạm dừng"
+                        if (filter.isNullOrEmpty()) tr("Bấm nút đỏ để ghi âm", "Tap the red button to record") else tr("Bấm nút đỏ để ghi vào \"$filter\"", "Tap the red button to record into \"$filter\"")
+                    RecStatus.RECORDING -> tr("● Đang ghi – tắt màn hình vẫn ghi", "● Recording – keeps going with screen off")
+                    RecStatus.PAUSED -> tr("Đã tạm dừng", "Paused")
                 },
                 color = if (state.status == RecStatus.RECORDING) Color(0xFFE53935)
                 else MaterialTheme.colorScheme.onSurfaceVariant,
             )
             if (state.status == RecStatus.IDLE) {
                 TextButton(onClick = { pickingCategory = true }) {
-                    Text("🏷 Lưu vào: ${filter?.ifEmpty { null } ?: "Chưa phân loại"} · đổi")
+                    Text(tr("🏷 Lưu vào: ", "🏷 Save to: ") + (filter?.ifEmpty { null } ?: tr("Chưa phân loại", "Uncategorized")) + tr(" · đổi", " · change"))
                 }
             }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -153,7 +153,7 @@ fun RecorderScreen(onDelete: (Recording) -> Unit) {
             }
             if (state.status != RecStatus.IDLE) {
                 Text(
-                    "✕ huỷ bản đang ghi · ■ dừng và lưu",
+                    tr("✕ huỷ bản đang ghi · ■ dừng và lưu", "✕ discard recording · ■ stop and save"),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 8.dp),
@@ -168,7 +168,7 @@ fun RecorderScreen(onDelete: (Recording) -> Unit) {
         val list = active.filter { filter == null || it.category == filter }.sortedByDescending { it.createdAt }
         if (list.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("Chưa có bản ghi nào.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(tr("Chưa có bản ghi nào.", "No recordings yet."), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         } else {
             LazyColumn(
@@ -189,13 +189,13 @@ fun RecorderScreen(onDelete: (Recording) -> Unit) {
                                     )
                                 }
                                 IconButton(onClick = { renaming = r }) {
-                                    Icon(Icons.Default.Edit, contentDescription = "Đổi tên")
+                                    Icon(Icons.Default.Edit, contentDescription = tr("Đổi tên", "Rename"))
                                 }
                                 IconButton(onClick = { Media.share(ctx, r.path, "audio/mp4", r.name) }) {
-                                    Icon(Icons.Default.Share, contentDescription = "Chia sẻ")
+                                    Icon(Icons.Default.Share, contentDescription = tr("Chia sẻ", "Share"))
                                 }
                                 IconButton(onClick = { onDelete(r) }) {
-                                    Icon(Icons.Default.Delete, contentDescription = "Xoá")
+                                    Icon(Icons.Default.Delete, contentDescription = tr("Xoá", "Delete"))
                                 }
                             }
                             Box(Modifier.padding(end = 8.dp)) { AudioPlayerRow(r.path) }
@@ -210,15 +210,15 @@ fun RecorderScreen(onDelete: (Recording) -> Unit) {
         var cat by remember { mutableStateOf(filter.orEmpty()) }
         AlertDialog(
             onDismissRequest = { pickingCategory = false },
-            title = { Text("Ghi vào phân loại") },
+            title = { Text(tr("Ghi vào phân loại", "Record into category")) },
             text = { CategoryField(cat, { cat = it }, categories) },
             confirmButton = {
                 TextButton(onClick = {
                     filter = cat.trim().ifEmpty { null }
                     pickingCategory = false
-                }) { Text("Chọn") }
+                }) { Text(tr("Chọn", "Choose")) }
             },
-            dismissButton = { TextButton(onClick = { pickingCategory = false }) { Text("Huỷ") } },
+            dismissButton = { TextButton(onClick = { pickingCategory = false }) { Text(tr("Huỷ", "Cancel")) } },
         )
     }
 
@@ -227,12 +227,12 @@ fun RecorderScreen(onDelete: (Recording) -> Unit) {
         var cat by remember(r.id) { mutableStateOf(r.category) }
         AlertDialog(
             onDismissRequest = { renaming = null },
-            title = { Text("Sửa bản ghi") },
+            title = { Text(tr("Sửa bản ghi", "Edit recording")) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     OutlinedTextField(
                         value = text, onValueChange = { text = it }, singleLine = true,
-                        label = { Text("Tên") }, modifier = Modifier.fillMaxWidth(),
+                        label = { Text(tr("Tên", "Name")) }, modifier = Modifier.fillMaxWidth(),
                     )
                     CategoryField(cat, { cat = it }, categories)
                 }
@@ -241,9 +241,9 @@ fun RecorderScreen(onDelete: (Recording) -> Unit) {
                 TextButton(enabled = text.isNotBlank(), onClick = {
                     repo.upsertRecording(r.copy(name = text.trim(), category = cat.trim()))
                     renaming = null
-                }) { Text("Lưu") }
+                }) { Text(tr("Lưu", "Save")) }
             },
-            dismissButton = { TextButton(onClick = { renaming = null }) { Text("Huỷ") } },
+            dismissButton = { TextButton(onClick = { renaming = null }) { Text(tr("Huỷ", "Cancel")) } },
         )
     }
 }

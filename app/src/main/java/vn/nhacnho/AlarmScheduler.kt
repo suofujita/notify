@@ -207,9 +207,9 @@ object ItemManager {
             timeMillis = e.timeMillis,
             location = e.location,
             note = buildString {
-                append("ĐRL +${e.points}đ")
-                crit?.let { append(" · mục ${it.code}") }
-                if (e.hasEnd) append("\nKết thúc: ${fmtDeadline(e.endMillis)} – nhớ nộp minh chứng trước giờ này")
+                append(tr("ĐRL +${e.points}đ", "Conduct +${e.points} pts"))
+                crit?.let { append(tr(" · mục ${it.code}", " · item ${it.code}")) }
+                if (e.hasEnd) append(tr("\nKết thúc: ${fmtDeadline(e.endMillis)} – nhớ nộp minh chứng trước giờ này", "\nEnds: ${fmtDeadline(e.endMillis)} – submit your proof before then"))
                 if (e.note.isNotBlank()) append("\n${e.note}")
             },
             remindBeforeMin = e.remindBeforeMin,
@@ -243,8 +243,11 @@ object ItemManager {
         val item = (linked ?: Item(0, ItemType.EVENT, "")).copy(
             title = "$DRL_DEADLINE_PREFIX${e.title}",
             timeMillis = e.endMillis,
-            note = "Sự kiện ĐRL sắp kết thúc (${fmtDeadline(e.endMillis)}). Quá giờ này sẽ không gửi được minh chứng – " +
-                "bổ sung minh chứng ngay!",
+            note = tr(
+                "Sự kiện ĐRL sắp kết thúc (${fmtDeadline(e.endMillis)}). Quá giờ này sẽ không gửi được minh chứng – " +
+                    "bổ sung minh chứng ngay!",
+                "Conduct event ends soon (${fmtDeadline(e.endMillis)}). After that you can't submit proof – add it now!",
+            ),
             remindBeforeMin = before,
             enabled = e.needsProof(now),
         )
