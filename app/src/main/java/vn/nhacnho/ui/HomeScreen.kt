@@ -145,8 +145,13 @@ fun HomeScreen(onOpen: (Section) -> Unit) {
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(greeting, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-        Text(fmtDate(now), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(greeting, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                Text(fmtDate(now), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            SectionIcon(Section.HOME, 56.dp)
+        }
 
         // ---- Mèo ----
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {

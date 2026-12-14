@@ -128,6 +128,19 @@ enum class Section(val icon: String, private val vi: String, private val en: Str
 
     val label: String get() = tr(vi, en)
 
+    /** Ảnh icon (nếu có), không có thì dùng emoji [icon]. */
+    val img: Int?
+        get() = when (this) {
+            HOME -> vn.nhacnho.R.drawable.ic_sec_home
+            CALENDAR -> vn.nhacnho.R.drawable.ic_sec_calendar
+            EXAMS -> vn.nhacnho.R.drawable.ic_sec_exams
+            ALARM -> vn.nhacnho.R.drawable.ic_sec_alarm
+            TASKS -> vn.nhacnho.R.drawable.ic_sec_tasks
+            STUDY -> vn.nhacnho.R.drawable.ic_sec_study
+            RECORDER -> vn.nhacnho.R.drawable.ic_sec_recorder
+            else -> null
+        }
+
     val itemType: ItemType?
         get() = when (this) {
             REMINDER -> ItemType.REMINDER
@@ -228,7 +241,7 @@ fun MainScreen(resumeTick: Int, openId: Int, onOpenHandled: () -> Unit) {
                 Section.entries.forEach { s ->
                     if (s == Section.TRASH) HorizontalDivider(Modifier.padding(vertical = 8.dp))
                     NavigationDrawerItem(
-                        icon = { Text(s.icon, fontSize = 20.sp) },
+                        icon = { SectionIcon(s) },
                         label = { Text(s.label) },
                         badge = {
                             when {
@@ -575,5 +588,19 @@ fun LanguagePicker(modifier: Modifier = Modifier) {
                 )
             }
         }
+    }
+}
+
+/** Icon của một mục: ảnh nếu có, không thì emoji. */
+@Composable
+fun SectionIcon(s: Section, size: androidx.compose.ui.unit.Dp = 28.dp) {
+    val img = s.img
+    if (img != null) {
+        androidx.compose.foundation.Image(
+            androidx.compose.ui.res.painterResource(img), contentDescription = null,
+            modifier = Modifier.size(size),
+        )
+    } else {
+        Text(s.icon, fontSize = (size.value * 0.72f).sp)
     }
 }

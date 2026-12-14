@@ -1,6 +1,11 @@
 package vn.nhacnho.ui
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.res.painterResource
+import vn.nhacnho.R
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,12 +39,19 @@ import androidx.compose.ui.unit.sp
  * Giao diện "giấy note" cho các form: nền giấy kem, băng dính washi ở trên,
  * dòng kẻ như vở cho ghi chú. Vẽ bằng code nên đẹp ở mọi kích thước, cả chế độ tối.
  */
-enum class PaperStyle(val paper: Color, val tape: Color, val accent: Color, val lines: Color?) {
-    /** Sự kiện / nhắc nhở / báo thức: giấy kem, băng dính hồng chấm bi. */
-    STICKY(Color(0xFFFFF8EC), Color(0xFFE8A0A8), Color(0xFFC75B6B), null),
+enum class PaperStyle(
+    val paper: Color,
+    val tape: Color,
+    val accent: Color,
+    val lines: Color?,
+    @DrawableRes val tapeImg: Int,
+    @DrawableRes val sticker: Int,
+) {
+    /** Sự kiện / nhắc nhở / báo thức: giấy kem, băng dính hồng chấm bi + thỏ (ảnh giấy note có thỏ). */
+    STICKY(Color(0xFFFFF8EC), Color(0xFFE8A0A8), Color(0xFFC75B6B), null, R.drawable.deco_tape_pink, R.drawable.deco_bunny),
 
-    /** Ghi chú ngày: giấy kẻ dòng hồng nhạt, băng dính xanh. */
-    LINED(Color(0xFFFFFBF3), Color(0xFF9EC3D6), Color(0xFF4F86A6), Color(0xFFF3C6CC)),
+    /** Ghi chú ngày: giấy kẻ dòng hồng nhạt, băng dính xanh + ngôi sao (ảnh giấy kẻ dòng). */
+    LINED(Color(0xFFFFFBF3), Color(0xFF9EC3D6), Color(0xFF4F86A6), Color(0xFFF3C6CC), R.drawable.deco_tape_blue, R.drawable.deco_star),
 }
 
 /** Bảng màu sáng cho phần trong form (chữ đậm trên giấy sáng, kể cả khi máy đang để chế độ tối). */
@@ -170,7 +182,10 @@ fun PaperDialog(
             shape = RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 22.dp, bottomEnd = 6.dp),
             title = {
                 Column(Modifier.fillMaxWidth()) {
-                    WashiTape(style.tape, Modifier.align(Alignment.CenterHorizontally).padding(bottom = 6.dp))
+                    Image(
+                        painterResource(style.tapeImg), null,
+                        Modifier.align(Alignment.CenterHorizontally).padding(bottom = 6.dp).height(if (style == PaperStyle.LINED) 44.dp else 28.dp),
+                    )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(emoji, fontSize = 26.sp, modifier = Modifier.padding(end = 8.dp))
                         Column(Modifier.weight(1f)) {
@@ -179,7 +194,7 @@ fun PaperDialog(
                                 Text(subtitle, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
-                        DoodleStar(style.tape)
+                        Image(painterResource(style.sticker), null, Modifier.size(34.dp))
                     }
                 }
             },
