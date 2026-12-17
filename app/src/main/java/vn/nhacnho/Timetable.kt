@@ -32,6 +32,7 @@ data class ClassChange(
     val endMin: Int = -1,
     val room: String = "",
     val text: String,          // nguyên văn để hiển thị
+    val manualId: Long = 0,    // khác 0: buổi tự thêm / sửa trong app (xem [ManualChange])
 )
 
 data class ClassCourse(
@@ -82,8 +83,9 @@ data class Timetable(val courses: List<ClassCourse>) {
             for (ch in c.changes) {
                 if (ch.toDay != day) continue
                 val base = c.slots.firstOrNull {
-                    it.weekday == Calendar.getInstance().apply { timeInMillis = dayToMillis(ch.fromDay) }
-                        .get(Calendar.DAY_OF_WEEK)
+                    ch.fromDay.isNotEmpty() &&
+                        it.weekday == Calendar.getInstance().apply { timeInMillis = dayToMillis(ch.fromDay) }
+                            .get(Calendar.DAY_OF_WEEK)
                 } ?: c.slots.firstOrNull()
                 out += ClassSession(
                     c, day,
@@ -91,7 +93,11 @@ data class Timetable(val courses: List<ClassCourse>) {
                     if (ch.endMin >= 0) ch.endMin else base?.endMin ?: -1,
                     ch.room.ifEmpty { base?.room.orEmpty() },
                     week, "",
-                    changeNote = if (ch.fromDay == day) tr("Đổi giờ/phòng", "Time/room changed") else tr("Học bù (từ ${dayShort(ch.fromDay)})", "Make-up (from ${dayShort(ch.fromDay)})"),
+                    changeNote = when {
+                        ch.fromDay.isEmpty() -> tr("Học bù", "Make-up class")
+                        ch.fromDay == day -> tr("Đổi giờ/phòng", "Time/room changed")
+                        else -> tr("Học bù (từ ${dayShort(ch.fromDay)})", "Make-up (from ${dayShort(ch.fromDay)})")
+                    },
                 )
             }
         }
@@ -117,7 +123,7 @@ data class Timetable(val courses: List<ClassCourse>) {
 
     /** Mọi ngày có thay đổi (để chấm lên lịch cả khi ngoài các tuần học). */
     val changeDays: Set<String>
-        get() = courses.flatMap { c -> c.changes.flatMap { listOfNotNull(it.fromDay, it.toDay) } }.toSet()
+        get() = courses.flatMap { c -> c.changes.flatMap { listOfNotNull(it.fromDay, it.toDay) } }.filter { it.length == 10 }.toSet()
 }
 
 /** Tuần thứ mấy (tuần 1 bắt đầu từ thứ 2 [week1]); trước tuần 1 thì ≤ 0. */

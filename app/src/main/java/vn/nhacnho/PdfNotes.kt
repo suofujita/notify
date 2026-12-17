@@ -99,6 +99,12 @@ data class PdfAnn(
     }
 }
 
+/** Kết quả mở một file PDF. */
+sealed class PdfImport {
+    data class Ok(val doc: PdfDoc) : PdfImport()
+    data class Failed(val reason: String) : PdfImport()
+}
+
 /** Lưu danh sách PDF + chú thích của từng file (SharedPreferences riêng "pdf_notes"). */
 class PdfStore private constructor(context: Context) {
     private val app = context.applicationContext
@@ -117,17 +123,55 @@ class PdfStore private constructor(context: Context) {
         prefs.edit().putString("docs", JSONArray().apply { list.forEach { put(it.toJson()) } }.toString()).apply()
     }
 
-    /** Chép PDF người dùng chọn vào app. Trả về null nếu không đọc được. */
-    fun import(uri: Uri): PdfDoc? {
-        val doc = Media.importDoc(app, uri) ?: return null
-        val pages = pageCount(File(doc.path))
-        if (pages <= 0) {
-            File(doc.path).delete()
-            return null
+    /**
+     * Chép PDF người dùng chọn (hoặc app khác gửi sang) vào app.
+     * Trả về file đã mở, hoặc lý do không mở được để báo rõ cho người dùng.
+     */
+    fun import(uri: Uri, nameHint: String? = null): PdfImport {
+        val doc = Media.importDoc(app, uri)
+            ?: return PdfImport.Failed(tr(
+                "Không đọc được file. Nếu file nằm trên Drive / Zalo / Messenger, hãy tải về máy trước rồi mở lại.",
+                "Couldn't read the file. If it's on Drive / Zalo / Messenger, download it to the phone first.",
+            ))
+        val f = File(doc.path)
+        val name = (nameHint ?: doc.name).let { if (it.endsWith(".pdf", true)) it else "$it.pdf" }
+        val err = check(f)
+        if (err != null) {
+            f.delete()
+            return PdfImport.Failed(err)
         }
-        val d = PdfDoc(System.currentTimeMillis().toString(36), doc.name, doc.path, pages)
+        val d = PdfDoc(System.currentTimeMillis().toString(36), name, doc.path, pageCount(f))
         saveDocs(listOf(d) + _docs.value)
-        return d
+        return PdfImport.Ok(d)
+    }
+
+    /** Thêm một file PDF đã nằm sẵn trong bộ nhớ app (vd bản scan). */
+    fun addLocal(file: File, name: String): PdfImport {
+        val err = check(file)
+        if (err != null) return PdfImport.Failed(err)
+        val d = PdfDoc(System.currentTimeMillis().toString(36), name, file.absolutePath, pageCount(file))
+        saveDocs(listOf(d) + _docs.value)
+        return PdfImport.Ok(d)
+    }
+
+    /** null = mở được; khác null = lý do không mở được. */
+    private fun check(f: File): String? {
+        if (f.length() == 0L) return tr("File rỗng (0 byte). Hãy tải lại file.", "The file is empty (0 bytes). Download it again.")
+        val head = runCatching { f.inputStream().use { inp -> ByteArray(1024).let { b -> String(b, 0, inp.read(b).coerceAtLeast(0), Charsets.ISO_8859_1) } } }.getOrDefault("")
+        if (!head.contains("%PDF")) {
+            return if (head.startsWith("PK")) tr("Đây là file Word/Excel/PowerPoint (hoặc file nén), không phải PDF.", "This is a Word/Excel/PowerPoint (or zip) file, not a PDF.")
+            else tr("File này không phải PDF (hoặc chưa tải xong).", "This file isn't a PDF (or hasn't finished downloading).")
+        }
+        return try {
+            ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
+                PdfRenderer(fd).use { if (it.pageCount <= 0) tr("File PDF không có trang nào.", "The PDF has no pages.") else null }
+            }
+        } catch (e: SecurityException) {
+            tr("File PDF có mật khẩu nên trình đọc của Android không mở được. Hãy bỏ mật khẩu rồi mở lại, hoặc dùng \"Mở bằng app khác\".",
+                "The PDF is password-protected, which Android's reader can't open. Remove the password, or use \"Open with another app\".")
+        } catch (e: Throwable) {
+            tr("File PDF bị hỏng hoặc dùng định dạng mà trình đọc của Android không hỗ trợ.", "The PDF is damaged or uses a format Android's reader doesn't support.")
+        }
     }
 
     fun touch(id: String, lastPage: Int) {

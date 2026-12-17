@@ -8,7 +8,7 @@ import android.content.Intent
 
 /** Cài đặt nhắc lịch học / lịch thi. Số phút < 0 hoặc số ngày = 0 nghĩa là tắt. */
 data class SchedulePrefs(
-    val classBeforeMin: Int = 15,   // nhắc trước mỗi buổi học
+    val classBeforeMins: Set<Int> = setOf(15), // nhắc trước mỗi buổi học (chọn được nhiều mốc: 15, 30, 60 phút...); rỗng = tắt
     val dailyDigest: Boolean = true, // 21:00 tối hôm trước: mai học gì (kể cả buổi đổi / nghỉ)
     val examBeforeMin: Int = 60,    // nhắc trước giờ thi
     val examEvening: Boolean = true, // 20:00 tối hôm trước ngày thi
@@ -52,16 +52,20 @@ object ScheduleNotifier {
 
         // ---- Buổi học ----
         val sessions = tt.allSessions(tkb.week1).filter { it.startMin >= 0 }
-        if (p.classBeforeMin >= 0) {
+        for (m in p.classBeforeMins) {
             for (s in sessions) {
                 val start = dayToMillis(s.day) + s.startMin * 60_000L
                 add(
                     SchedReminder(
-                        at = start - p.classBeforeMin * 60_000L,
-                        key = "class|${s.key}|${s.startMin}",
+                        at = start - m * 60_000L,
+                        key = "class|${s.key}|${s.startMin}|$m",
                         title = "📚 ${s.course.title} · ${hhmm(s.startMin)}",
                         text = listOfNotNull(
-                            if (p.classBeforeMin == 0) tr("Vào học ngay bây giờ", "Class starts now") else tr("Còn ${p.classBeforeMin} phút", "In ${p.classBeforeMin} min"),
+                            when {
+                                m == 0 -> tr("Vào học ngay bây giờ", "Class starts now")
+                                m >= 60 && m % 60 == 0 -> tr("Còn ${m / 60} tiếng", "In ${m / 60} h")
+                                else -> tr("Còn $m phút", "In $m min")
+                            },
                             s.room.takeIf { it.isNotEmpty() }?.let { "📍 $it" },
                             s.periods.takeIf { it.isNotEmpty() },
                             tr("Tuần ${s.week}", "Week ${s.week}"),

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+: sao lưu lên tài khoản Google (cloud-backup) và chuyển sang máy mới (device-transfer). -->
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="sharedpref" path="." />
+        <include domain="file" path="." />
+        <include domain="database" path="." />
+        <exclude domain="file" path="camera_tmp" />
+        <exclude domain="file" path="pdf_export" />
+        <exclude domain="file" path="backup_tmp" />
+        <!-- Ghi âm thường nặng, dễ vượt giới hạn 25 MB của Google (vượt là không sao lưu được gì) → chỉ có trong file sao lưu .zip -->
+        <exclude domain="file" path="audio" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="sharedpref" path="." />
+        <include domain="file" path="." />
+        <include domain="database" path="." />
+        <exclude domain="file" path="camera_tmp" />
+        <exclude domain="file" path="backup_tmp" />
+    </device-transfer>
+</data-extraction-rules>

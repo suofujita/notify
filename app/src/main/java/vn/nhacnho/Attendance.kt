@@ -3,8 +3,16 @@ package vn.nhacnho
 import org.json.JSONObject
 
 /** Thời khoá biểu đang dùng: văn bản gốc + thứ 2 của tuần 1. Đọc lại mỗi lần đổi. */
-data class TimetableState(val term: String, val week1: String, val raw: String) {
-    val parsed: Timetable by lazy { TimetableParser.parse(raw) }
+data class TimetableState(
+    val term: String,
+    val week1: String,
+    val raw: String,
+    val manual: List<ManualChange> = emptyList(), // buổi học bù / đổi / nghỉ tự thêm
+    val hidden: Set<String> = emptySet(),         // thay đổi gốc đã bị sửa / xoá (xem [changeKey])
+) {
+    /** Thời khoá biểu đã đọc, chưa gộp phần tự thêm. */
+    val base: Timetable by lazy { TimetableParser.parse(raw) }
+    val parsed: Timetable by lazy { base.withManual(manual, hidden) }
 }
 
 /** Điểm danh một buổi học (khoá = mã lớp|ngày). */

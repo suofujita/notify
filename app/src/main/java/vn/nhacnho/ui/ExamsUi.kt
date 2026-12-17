@@ -420,6 +420,7 @@ private fun CheckRow(text: String, checked: Boolean, onChange: (Boolean) -> Unit
     }
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun ClassReminderSettings() {
     val ctx = LocalContext.current
@@ -429,9 +430,30 @@ fun ClassReminderSettings() {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(tr("🔔 Nhắc lịch học", "🔔 Class reminders"), style = MaterialTheme.typography.titleMedium)
-            MinuteChips(tr("Nhắc trước mỗi buổi học", "Remind before each class"), listOf(-1, 0, 5, 10, 15, 30, 60), p.classBeforeMin) {
-                set(p.copy(classBeforeMin = it))
+            Text(tr("Nhắc trước mỗi buổi học (chọn được nhiều mốc)", "Remind before each class (pick several)"), style = MaterialTheme.typography.bodyMedium)
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(0, 5, 10, 15, 30, 60, 90, 120).forEach { m ->
+                    FilterChip(
+                        selected = m in p.classBeforeMins,
+                        onClick = { set(p.copy(classBeforeMins = if (m in p.classBeforeMins) p.classBeforeMins - m else p.classBeforeMins + m)) },
+                        label = {
+                            Text(
+                                when {
+                                    m == 0 -> tr("Đúng giờ", "On time")
+                                    m >= 60 && m % 60 == 0 -> tr("${m / 60} tiếng", "${m / 60} h")
+                                    else -> tr("$m phút", "$m min")
+                                },
+                            )
+                        },
+                    )
+                }
             }
+            Text(
+                if (p.classBeforeMins.isEmpty()) tr("🔕 Đang tắt nhắc trước buổi học", "🔕 Class reminders are off")
+                else tr("Sẽ nhắc trước: ", "Reminds before: ") + p.classBeforeMins.sorted().joinToString(", ") { if (it == 0) tr("đúng giờ", "on time") else tr("$it phút", "$it min") },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             CheckRow(tr("21:00 tối hôm trước: mai học gì (cả buổi đổi / nghỉ)", "21:00 the evening before: tomorrow's classes (incl. moved / cancelled)"), p.dailyDigest) { set(p.copy(dailyDigest = it)) }
         }
     }

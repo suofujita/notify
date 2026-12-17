@@ -101,6 +101,9 @@ private fun ByDayTab() {
     val att by repo.attendance.collectAsState()
     var day by rememberSaveable { mutableStateOf(dayKey(System.currentTimeMillis())) }
     var open by remember { mutableStateOf<ClassSession?>(null) }
+    var remindDialog by remember { mutableStateOf(false) }
+    var addMakeUp by remember { mutableStateOf(false) }
+    val sp by repo.schedPrefs.collectAsState()
     val today = dayKey(System.currentTimeMillis())
 
     val sessions = remember(tkb, day) { tkb.parsed.sessionsOn(day, tkb.week1) }
@@ -119,6 +122,16 @@ private fun ByDayTab() {
     ) {
         item(key = "nav") {
             DayNavigator(day) { day = it }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { remindDialog = true }, Modifier.weight(1f)) {
+                    Text(
+                        if (sp.classBeforeMins.isEmpty()) tr("🔕 Nhắc: tắt", "🔕 Reminders: off")
+                        else "🔔 " + sp.classBeforeMins.sorted().joinToString("·") { if (it == 0) "0" else "$it" } + tr("′ trước", "′ before"),
+                        maxLines = 1,
+                    )
+                }
+                OutlinedButton(onClick = { addMakeUp = true }, Modifier.weight(1f)) { Text(tr("＋ Học bù", "＋ Make-up"), maxLines = 1) }
+            }
             Text(
                 tr("Tuần ", "Week ") + weekOf(day, tkb.week1),
                 style = MaterialTheme.typography.labelLarge,
@@ -141,7 +154,7 @@ private fun ByDayTab() {
             SessionCard(s, att[s.key], onOpen = { open = s })
         }
         moved.forEach { (c, ch) ->
-            item(key = "m" + c.classCode + ch.fromDay) {
+            item(key = "m" + c.classCode + ch.fromDay + "|" + ch.manualId) {
                 Text(
                     "🚫 ${c.title}: " + (ch.toDay?.let { tr("chuyển sang ${dayShort(it)}", "moved to ${dayShort(it)}") } ?: tr("nghỉ", "cancelled")),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -163,6 +176,22 @@ private fun ByDayTab() {
         }
     }
     open?.let { s -> SessionDialog(s, onDismiss = { open = null }) }
+    if (remindDialog) {
+        AlertDialog(
+            onDismissRequest = { remindDialog = false },
+            text = { ClassReminderSettings() },
+            confirmButton = { TextButton(onClick = { remindDialog = false }) { Text(tr("Xong", "Done")) } },
+        )
+    }
+    if (addMakeUp) {
+        MakeUpDialog(
+            courses = tkb.base.courses,
+            initial = null,
+            defaultDay = day,
+            onDismiss = { addMakeUp = false },
+            onSave = { saveMakeUp(repo, tkb, it); addMakeUp = false },
+        )
+    }
 }
 
 /** Thẻ một buổi học, có nút tích Đi học / Vắng ngay trên thẻ. */
@@ -421,6 +450,8 @@ private fun TimetableTab() {
     val tkb by repo.timetable.collectAsState()
     val today = dayKey(System.currentTimeMillis())
     var importing by remember { mutableStateOf(false) }
+    var addingMakeUp by remember { mutableStateOf(false) }
+    var makeUp by remember { mutableStateOf<Pair<Pair<ClassCourse, vn.nhacnho.ClassChange>?, vn.nhacnho.ManualChange?>>(null to null) }
     val week = weekOf(today, tkb.week1)
 
     LazyColumn(
@@ -482,16 +513,19 @@ private fun TimetableTab() {
             }
         }
         val changes = tkb.parsed.courses.flatMap { c -> c.changes.map { c to it } }
-        if (changes.isNotEmpty()) {
-            item(key = "chTitle") { Text(tr("Thay đổi", "Changes"), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp)) }
-            items(changes, key = { "c" + it.first.classCode + it.second.fromDay }) { (c, ch) ->
-                Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(12.dp)) {
-                        Text(c.title, style = MaterialTheme.typography.titleSmall)
-                        Text(ch.text, style = MaterialTheme.typography.bodySmall)
-                    }
-                }
+            .sortedBy { it.second.toDay ?: it.second.fromDay }
+        item(key = "chTitle") {
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(tr("Học bù · Thay đổi", "Make-up · Changes"), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                TextButton(onClick = { makeUp = null to null; addingMakeUp = true }) { Text(tr("＋ Thêm buổi học bù", "＋ Add make-up class")) }
             }
+        }
+        items(changes, key = { "c" + it.first.classCode + it.second.fromDay + "|" + it.second.toDay + "|" + it.second.manualId }) { (c, ch) ->
+            ChangeCard(
+                c, ch,
+                onEdit = { makeUp = (c to ch) to (tkb.manual.firstOrNull { it.id == ch.manualId } ?: ch.toManual(c.classCode)); addingMakeUp = true },
+                onDelete = { deleteChange(repo, tkb, c, ch) },
+            )
         }
         val noSlot = tkb.parsed.courses.filter { it.slots.isEmpty() }
         if (noSlot.isNotEmpty()) {
@@ -505,6 +539,16 @@ private fun TimetableTab() {
         }
     }
     if (importing) ImportDialog(tkb, onDismiss = { importing = false }, onSave = { repo.saveTimetable(it); importing = false })
+    if (addingMakeUp) {
+        val (orig, initial) = makeUp
+        MakeUpDialog(
+            courses = tkb.base.courses,
+            initial = initial,
+            defaultDay = today,
+            onDismiss = { addingMakeUp = false },
+            onSave = { saveMakeUp(repo, tkb, it, replaces = orig); addingMakeUp = false },
+        )
+    }
 }
 
 /** "2-9, 11-18" từ tập tuần. */
@@ -579,7 +623,12 @@ private fun ImportDialog(cur: TimetableState, onDismiss: () -> Unit, onSave: (Ti
             TextButton(
                 enabled = !parsed.isEmpty && weekNum != null && weekNum >= 1,
                 onClick = {
-                    onSave(TimetableState(term.ifBlank { cur.term }, week1FromCurrent(today, weekNum!!), text.trim()))
+                    onSave(
+                        TimetableState(term.ifBlank { cur.term }, week1FromCurrent(today, weekNum!!), text.trim()).let {
+                            // Dán lại TKB cùng kỳ: giữ các buổi học bù đã tự thêm
+                            if (it.term == cur.term) it.copy(manual = cur.manual, hidden = cur.hidden) else it
+                        },
+                    )
                 },
             ) { Text(tr("Lưu", "Save")) }
         },

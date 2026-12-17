@@ -64,6 +64,8 @@ class Repo private constructor(context: Context) {
                 prefs.getString("tkb_term", "").orEmpty(),
                 prefs.getString("tkb_week1", "").orEmpty(),
                 prefs.getString("tkb_raw", "").orEmpty(),
+                ManualChange.listFromJson(prefs.getString("tkb_manual", null)),
+                prefs.getStringSet("tkb_hidden", emptySet()).orEmpty().toSet(),
             )
         } else {
             TimetableState(SEED_TERM, SEED_WEEK1, SEED_TIMETABLE.trim()).also { saveTimetablePrefs(it) }
@@ -78,7 +80,10 @@ class Repo private constructor(context: Context) {
     }
 
     private fun saveTimetablePrefs(t: TimetableState) {
-        prefs.edit().putString("tkb_term", t.term).putString("tkb_week1", t.week1).putString("tkb_raw", t.raw).apply()
+        prefs.edit().putString("tkb_term", t.term).putString("tkb_week1", t.week1).putString("tkb_raw", t.raw)
+            .putString("tkb_manual", ManualChange.listToJson(t.manual))
+            .putStringSet("tkb_hidden", t.hidden)
+            .apply()
     }
 
     // ---- Lịch thi ----
@@ -105,7 +110,10 @@ class Repo private constructor(context: Context) {
     // ---- Cài đặt nhắc lịch học / lịch thi ----
     private val _schedPrefs = MutableStateFlow(
         SchedulePrefs(
-            classBeforeMin = prefs.getInt("class_remind_min", SchedulePrefs().classBeforeMin),
+            classBeforeMins = prefs.getString("class_remind_mins", null)
+                ?.split(',')?.mapNotNull { it.trim().toIntOrNull() }?.filter { it >= 0 }?.toSet()
+                // bản cũ chỉ lưu 1 mốc
+                ?: prefs.getInt("class_remind_min", 15).let { if (it >= 0) setOf(it) else emptySet() },
             examBeforeMin = prefs.getInt("exam_remind_min", SchedulePrefs().examBeforeMin),
             examEvening = prefs.getBoolean("exam_remind_evening", true),
             examDaysBefore = prefs.getInt("exam_remind_days", SchedulePrefs().examDaysBefore),
@@ -117,7 +125,7 @@ class Repo private constructor(context: Context) {
     fun saveSchedPrefs(p: SchedulePrefs) {
         _schedPrefs.value = p
         prefs.edit()
-            .putInt("class_remind_min", p.classBeforeMin)
+            .putString("class_remind_mins", p.classBeforeMins.sorted().joinToString(","))
             .putInt("exam_remind_min", p.examBeforeMin)
             .putBoolean("exam_remind_evening", p.examEvening)
             .putInt("exam_remind_days", p.examDaysBefore)

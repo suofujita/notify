@@ -149,7 +149,7 @@ fun NotesScreen(onDelete: (Note) -> Unit) {
                 }
             }
         }
-        ExtendedFloatingActionButton(
+        CatFab(
             onClick = { editing = Note(0, if (filter == null) day else dayKey(System.currentTimeMillis()), "", category = filter.orEmpty()) },
             icon = { Icon(Icons.Default.Add, contentDescription = null) },
             text = { Text(tr("Ghi chú", "Note")) },
@@ -157,11 +157,12 @@ fun NotesScreen(onDelete: (Note) -> Unit) {
         )
     }
 
+    // Chạm vào ghi chú (hoặc thêm mới) → mở toàn màn hình
     editing?.let { n ->
-        NoteDialog(
+        NoteFullScreen(
             initial = n,
             categories = categories,
-            onDismiss = { editing = null },
+            onClose = { editing = null },
             onSave = { saved ->
                 repo.upsertNote(if (saved.id == 0) saved.copy(id = repo.newId()) else saved)
                 editing = null

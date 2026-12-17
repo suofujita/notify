@@ -107,6 +107,10 @@ import vn.nhacnho.AnnKind
 import vn.nhacnho.Media
 import vn.nhacnho.PdfAnn
 import vn.nhacnho.PdfDoc
+import vn.nhacnho.PdfImport
+import vn.nhacnho.IncomingShare
+import vn.nhacnho.tr
+import android.net.Uri
 import vn.nhacnho.PdfStore
 import vn.nhacnho.exportAnnotatedPdf
 import java.io.Closeable
@@ -127,15 +131,51 @@ fun PdfScreen() {
     var renaming by remember { mutableStateOf<PdfDoc?>(null) }
     var deleting by remember { mutableStateOf<PdfDoc?>(null) }
 
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
+    var error by remember { mutableStateOf<String?>(null) }
+
+    fun importUri(uri: Uri) {
         importing = true
         scope.launch {
-            val d = withContext(Dispatchers.IO) { store.import(uri) }
+            val r = withContext(Dispatchers.IO) { store.import(uri) }
             importing = false
-            if (d == null) Toast.makeText(ctx, "Không mở được file PDF này", Toast.LENGTH_SHORT).show()
-            else openId = d.id
+            when (r) {
+                is PdfImport.Ok -> openId = r.doc.id
+                is PdfImport.Failed -> error = r.reason
+            }
         }
+    }
+
+    // Có app nhận dạng file PDF là "application/octet-stream" (Zalo, Messenger, một số trình quản lý file)
+    // nên cho chọn mọi loại file rồi tự kiểm tra có phải PDF không.
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) importUri(uri)
+    }
+
+    // PDF do app khác gửi sang ("Mở bằng" / "Chia sẻ" → Nhắc nhở)
+    val incoming by IncomingShare.pdf.collectAsState()
+    LaunchedEffect(incoming) {
+        incoming?.let { IncomingShare.pdf.value = null; importUri(it) }
+    }
+
+    // Scan tài liệu (Google ML Kit) → lưu thành PDF trong mục này
+    val scanner = rememberDocScanner { r ->
+        when (r) {
+            is PdfImport.Ok -> openId = r.doc.id
+            is PdfImport.Failed -> error = r.reason
+        }
+    }
+    val wantScan by IncomingShare.startScan.collectAsState()
+    LaunchedEffect(wantScan) {
+        if (wantScan) { IncomingShare.startScan.value = false; scanner() }
+    }
+
+    error?.let { msg ->
+        AlertDialog(
+            onDismissRequest = { error = null },
+            title = { Text(tr("Không mở được PDF", "Couldn't open the PDF")) },
+            text = { Text(msg) },
+            confirmButton = { TextButton(onClick = { error = null }) { Text("OK") } },
+        )
     }
 
     docs.firstOrNull { it.id == openId }?.let { doc ->
@@ -146,7 +186,10 @@ fun PdfScreen() {
     Box(Modifier.fillMaxSize()) {
         if (docs.isEmpty()) {
             Text(
-                "Chưa có file PDF nào.\nBấm \"Mở PDF\" để chọn file trong máy,\nrồi ghi chú, tô sáng, vẽ trực tiếp lên trang.",
+                tr(
+                    "Chưa có file PDF nào.\nBấm \"Mở PDF\" để chọn file trong máy, hoặc \"Scan\" để chụp tài liệu giấy thành PDF,\nrồi ghi chú, tô sáng, vẽ trực tiếp lên trang.",
+                    "No PDFs yet.\nTap \"Open PDF\" to pick a file, or \"Scan\" to turn paper documents into a PDF,\nthen annotate, highlight and draw on the pages.",
+                ),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.align(Alignment.Center).padding(24.dp),
             )
@@ -180,13 +223,19 @@ fun PdfScreen() {
                 }
             }
         }
-        ExtendedFloatingActionButton(
-            onClick = { if (!importing) picker.launch(arrayOf("application/pdf")) },
+        CatFab(
+            onClick = { scanner() },
+            icon = { Text("📷") },
+            text = { Text(tr("Scan", "Scan")) },
+            modifier = Modifier.align(Alignment.BottomStart).padding(16.dp),
+        )
+        CatFab(
+            onClick = { if (!importing) picker.launch(arrayOf("application/pdf", "application/x-pdf", "application/octet-stream", "*/*")) },
             icon = {
                 if (importing) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                 else Icon(Icons.Default.Add, null)
             },
-            text = { Text(if (importing) "Đang mở…" else "Mở PDF") },
+            text = { Text(if (importing) tr("Đang mở…", "Opening…") else tr("Mở PDF", "Open PDF")) },
             modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
         )
     }
@@ -239,10 +288,20 @@ private fun PdfReader(doc: PdfDoc, onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
     BackHandler(onBack = onClose)
 
-    var failed by remember(doc.path) { mutableStateOf(false) }
+    var failed by remember(doc.path) { mutableStateOf<String?>(null) }
     val pages by produceState<PdfPages?>(null, doc.path) {
-        value = withContext(Dispatchers.IO) { runCatching { PdfPages(File(doc.path)) }.getOrNull() }
-        if (value == null) failed = true
+        val r = withContext(Dispatchers.IO) {
+            try {
+                PdfPages(File(doc.path)) to null
+            } catch (e: SecurityException) {
+                null to tr("File PDF có mật khẩu nên không mở được trong app.", "The PDF is password-protected and can't be opened in the app.")
+            } catch (e: Throwable) {
+                null to if (!File(doc.path).exists()) tr("Bản sao của file trong app đã bị mất. Hãy xoá mục này và mở lại file gốc.", "The app's copy of this file is missing. Remove it and open the original again.")
+                else tr("File PDF bị hỏng hoặc định dạng không được hỗ trợ.", "The PDF is damaged or its format isn't supported.")
+            }
+        }
+        value = r.first
+        failed = r.second
     }
     DisposableEffect(pages) { onDispose { pages?.close() } }
 
@@ -343,8 +402,21 @@ private fun PdfReader(doc: PdfDoc, onClose: () -> Unit) {
         val p = pages
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().background(Color(0xFF9E9E9E))) {
             if (p == null) {
-                if (failed) Text("Không đọc được file PDF này.", Modifier.align(Alignment.Center), color = Color.White)
-                else CircularProgressIndicator(Modifier.align(Alignment.Center))
+                val why = failed
+                if (why != null) {
+                    Column(
+                        Modifier.align(Alignment.Center).padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text(why, color = Color.White, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        androidx.compose.material3.Button(onClick = { Media.open(ctx, doc.path, "application/pdf") }) {
+                            Text(tr("Mở bằng app khác", "Open with another app"))
+                        }
+                    }
+                } else {
+                    CircularProgressIndicator(Modifier.align(Alignment.Center))
+                }
                 return@BoxWithConstraints
             }
             val density = LocalDensity.current
@@ -533,7 +605,11 @@ private fun PdfPageView(
     onTapPoint: (Float, Float) -> Unit,
 ) {
     val aspect = pages.aspect(index)
-    val bmp by produceState<ImageBitmap?>(null, index, widthPx) { value = pages.render(index, widthPx) }
+    var pageFailed by remember(index, widthPx) { mutableStateOf(false) }
+    val bmp by produceState<ImageBitmap?>(null, index, widthPx) {
+        value = pages.render(index, widthPx)
+        if (value == null) pageFailed = true
+    }
     val current = remember { mutableStateListOf<Float>() }
     val density = LocalDensity.current
 
@@ -598,6 +674,12 @@ private fun PdfPageView(
         val b = bmp
         if (b != null) {
             Image(b, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
+        } else if (pageFailed) {
+            Text(
+                tr("⚠️ Không hiển thị được trang ${index + 1}", "⚠️ Couldn't render page ${index + 1}"),
+                Modifier.align(Alignment.Center).padding(16.dp),
+                color = Color.Gray,
+            )
         } else {
             CircularProgressIndicator(Modifier.align(Alignment.Center).size(32.dp))
         }
@@ -732,7 +814,10 @@ private class PdfPages(file: File) : Closeable {
     private val renderer = PdfRenderer(fd)
     private var closed = false
     val count = renderer.pageCount
-    private val aspects = FloatArray(count) { i -> renderer.openPage(i).use { it.height.toFloat() / it.width } }
+    // Một trang lỗi không làm hỏng cả file: trang nào không đọc được kích thước thì coi như khổ A4
+    private val aspects = FloatArray(count) { i ->
+        runCatching { renderer.openPage(i).use { if (it.width > 0) it.height.toFloat() / it.width else 1.414f } }.getOrDefault(1.414f)
+    }
     private val cache = object : LruCache<String, Bitmap>((Runtime.getRuntime().maxMemory() / 6).toInt()) {
         override fun sizeOf(key: String, value: Bitmap) = value.byteCount
     }
@@ -741,15 +826,21 @@ private class PdfPages(file: File) : Closeable {
     fun aspect(i: Int): Float = aspects.getOrElse(i) { 1.414f }
 
     suspend fun render(i: Int, widthPx: Int): ImageBitmap? = withContext(Dispatchers.IO) {
-        val w = widthPx.coerceIn(200, 2000)
+        val w = widthPx.coerceIn(200, 1600)
         val key = "$i:$w"
         synchronized(lock) {
             if (closed) return@withContext null
             cache.get(key)?.let { return@withContext it.asImageBitmap() }
             try {
                 renderer.openPage(i).use { p ->
-                    val h = (w * p.height.toFloat() / p.width).roundToInt().coerceAtLeast(1)
-                    val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                    // Trang rất dài/hẹp: giới hạn kích thước ảnh để không hết bộ nhớ (văng app)
+                    var bw = w
+                    var h = (bw * p.height.toFloat() / p.width.coerceAtLeast(1)).roundToInt().coerceAtLeast(1)
+                    if (h > 4096) {
+                        bw = (bw * 4096f / h).roundToInt().coerceAtLeast(50)
+                        h = 4096
+                    }
+                    val bmp = Bitmap.createBitmap(bw, h, Bitmap.Config.ARGB_8888)
                     bmp.eraseColor(android.graphics.Color.WHITE)
                     p.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
                     cache.put(key, bmp)
