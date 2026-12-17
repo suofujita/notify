@@ -160,6 +160,7 @@ enum class Section(val icon: String, private val vi: String, private val en: Str
             PDF -> vn.nhacnho.R.drawable.ic_sec_pdf
             CALC -> vn.nhacnho.R.drawable.ic_sec_calc
             TRASH -> vn.nhacnho.R.drawable.ic_sec_trash
+            QR -> vn.nhacnho.R.drawable.ic_sec_qr
             else -> null
         }
 

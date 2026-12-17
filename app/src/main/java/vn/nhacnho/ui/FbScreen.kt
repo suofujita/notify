@@ -68,28 +68,7 @@ fun FbScreen(resumeTick: Int) {
     val list = all.filter { filter == null || it.app.name == filter }.sortedByDescending { it.time }
 
     Column(Modifier.fillMaxSize()) {
-        if (!hasAccess) {
-            Card(
-                Modifier.fillMaxWidth().padding(12.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
-            ) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(tr("Cho phép đọc thông báo", "Allow notification access"), fontWeight = FontWeight.SemiBold)
-                    Text(
-                        tr(
-                            "Để gom thông báo Facebook và Messenger, bật \"Quyền truy cập thông báo\" cho app Nhắc nhở. " +
-                                "App chỉ lưu thông báo của Facebook/Messenger, trên máy này.",
-                            "To collect Facebook and Messenger notifications, turn on \"Notification access\" for this app. " +
-                                "Only Facebook/Messenger notifications are kept, on this phone.",
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    Button(onClick = {
-                        runCatching { ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
-                    }) { Text(tr("Mở cài đặt", "Open settings")) }
-                }
-            }
-        }
+        FbStatusCard(hasAccess, resumeTick)
 
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
@@ -217,6 +196,100 @@ private fun FbRow(n: FbNotif, onClick: () -> Unit) {
         }
     }
 }
+
+/** Thẻ trạng thái: quyền, dịch vụ có chạy không, máy có nhận thông báo không, nút sửa + hướng dẫn. */
+@Composable
+private fun FbStatusCard(hasAccess: Boolean, resumeTick: Int) {
+    val ctx = LocalContext.current
+    var tick by remember { mutableStateOf(0) }
+    var open by rememberSaveable { mutableStateOf(false) }
+    val running = remember(resumeTick, tick) { vn.nhacnho.FbListenerService.instance != null }
+    val connectedAt = remember(resumeTick, tick) { FbStore.connectedAt(ctx) }
+    val seenAt = remember(resumeTick, tick) { FbStore.seenAt(ctx) }
+    val seenCount = remember(resumeTick, tick) { FbStore.seenCount(ctx) }
+    val seenApps = remember(resumeTick, tick) { FbStore.seenPkgs(ctx).map { appLabel(ctx, it) } }
+    val ok = hasAccess && running
+    // Có quyền mà dịch vụ chưa chạy → thử nhờ hệ thống kết nối lại
+    LaunchedEffect(hasAccess, running) { if (hasAccess && !running) FbStore.rebind(ctx) }
+
+    Card(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = if (ok) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.tertiaryContainer,
+        ),
+    ) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth().clickable { open = !open }, verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    when {
+                        !hasAccess -> tr("⚠ Chưa bật quyền đọc thông báo", "⚠ Notification access is off")
+                        !running -> tr("⚠ Đã bật quyền nhưng dịch vụ chưa chạy", "⚠ Access on, but the listener isn't running")
+                        else -> tr("✓ Đang gom thông báo", "✓ Collecting notifications")
+                    },
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(if (open || !ok) "▾" else "▸")
+            }
+            if (open || !ok) {
+                Text(
+                    tr("Quyền đọc thông báo: ", "Notification access: ") + (if (hasAccess) tr("đã bật", "on") else tr("chưa bật", "off")) +
+                        tr("\nDịch vụ: ", "\nListener: ") + (if (running) tr("đang chạy", "running") else tr("chưa chạy", "not running")) +
+                        (if (connectedAt > 0) tr(" (kết nối lúc ", " (connected ") + fmtTime(connectedAt) + " " + fmtDate(connectedAt) + ")" else "") +
+                        tr("\nThông báo máy đã nhận: ", "\nNotifications seen: ") + seenCount +
+                        (if (seenAt > 0) tr(", gần nhất ", ", latest ") + fmtTime(seenAt) + " " + fmtDate(seenAt) else "") +
+                        (if (seenApps.isNotEmpty()) tr("\nTừ các app: ", "\nFrom apps: ") + seenApps.joinToString(", ") else ""),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (!hasAccess) {
+                        Button(onClick = { runCatching { ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) } }) {
+                            Text(tr("Mở cài đặt", "Open settings"))
+                        }
+                    } else {
+                        Button(onClick = {
+                            FbStore.rebind(ctx)
+                            val n = FbStore.importActive(ctx)
+                            android.widget.Toast.makeText(
+                                ctx,
+                                if (n < 0) tr("Đã nhờ hệ thống kết nối lại, đợi vài giây rồi bấm lại", "Asked the system to reconnect; wait a few seconds and tap again")
+                                else tr("Đang có $n thông báo Facebook trên máy, đã lấy vào danh sách", "$n Facebook notifications on screen, added to the list"),
+                                android.widget.Toast.LENGTH_LONG,
+                            ).show()
+                            tick++
+                        }) { Text(tr("Kiểm tra / kết nối lại", "Check / reconnect")) }
+                        TextButton(onClick = { runCatching { ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) } }) {
+                            Text(tr("Cài đặt", "Settings"))
+                        }
+                    }
+                }
+                Text(
+                    tr(
+                        "Nếu vẫn không thấy tin nhắn:\n" +
+                            "• Tin nhắn Facebook gửi qua app Messenger: vào Cài đặt → Ứng dụng → Messenger → Thông báo, bật hết, và trong Messenger bật thông báo + xem trước nội dung.\n" +
+                            "• Facebook/Messenger chỉ gửi thông báo khi bạn không mở Messenger/Facebook trên máy tính hay điện thoại khác cùng lúc.\n" +
+                            "• Xiaomi/Oppo/Vivo: bật Tự khởi chạy (Autostart) và tắt tối ưu pin cho app Nhắc nhở, rồi bấm \"Kiểm tra / kết nối lại\".\n" +
+                            "• Nếu quyền bị mờ: Cài đặt → Ứng dụng → Nhắc nhở → ⋮ → Cho phép cài đặt bị hạn chế, rồi tắt quyền đọc thông báo và bật lại.\n" +
+                            "• Mục này chỉ gom thông báo đến SAU khi bật quyền (và các thông báo đang hiện trên máy).",
+                        "Still no messages?\n" +
+                            "• Facebook messages arrive through the Messenger app: Settings → Apps → Messenger → Notifications, turn all on; in Messenger enable notifications and previews.\n" +
+                            "• Facebook/Messenger skip phone notifications while you're active on another device.\n" +
+                            "• Xiaomi/Oppo/Vivo: allow Autostart and disable battery optimisation for this app, then tap \"Check / reconnect\".\n" +
+                            "• If the toggle is greyed out: Settings → Apps → this app → ⋮ → Allow restricted settings, then turn access off and on.\n" +
+                            "• Only notifications that arrive AFTER access is on (plus those currently shown) are collected.",
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+private fun appLabel(ctx: android.content.Context, pkg: String): String = runCatching {
+    val pm = ctx.packageManager
+    pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+}.getOrDefault(pkg)
 
 /** Mở app Facebook / Messenger (nếu cài bản khác thì thử bản còn lại). */
 private fun openFbApp(ctx: android.content.Context, pkg: String) {
