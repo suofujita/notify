@@ -295,7 +295,7 @@ fun ExpensesScreen(onDelete: (Expense) -> Unit) {
                 }
             }
         }
-        ExtendedFloatingActionButton(
+        CatFab(
             onClick = { editing = Expense(0, if (mode == 0) day else dayKey(System.currentTimeMillis()), 0L, EXPENSE_CATEGORIES.first()) },
             icon = { Icon(Icons.Default.Add, contentDescription = null) },
             text = { Text(tr("Khoản chi", "Expense")) },

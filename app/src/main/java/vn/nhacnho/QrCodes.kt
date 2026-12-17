@@ -30,10 +30,14 @@ data class QrCode(
     val path: String = "",
     val content: String = "",
     val createdAt: Long = System.currentTimeMillis(),
+    val link: Boolean = false, // true = mục trong tab "Đường dẫn" (lưu link, mở / sao chép / hiện thành QR)
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("id", id).put("name", name).put("group", group)
-        .put("path", path).put("content", content).put("createdAt", createdAt)
+        .put("path", path).put("content", content).put("createdAt", createdAt).put("link", link)
+
+    /** Nội dung là đường link web. */
+    val isUrl: Boolean get() = QrStore.urlOf(content) != null
 
     /** Số tài khoản nếu là mã VietQR chuyển khoản. */
     val account: String? get() = QrStore.vietQrAccount(content)
@@ -42,6 +46,7 @@ data class QrCode(
         fun fromJson(o: JSONObject) = QrCode(
             o.getLong("id"), o.optString("name", "QR"), o.optString("group", ""),
             o.optString("path", ""), o.optString("content", ""), o.optLong("createdAt", 0),
+            o.optBoolean("link", false),
         )
     }
 }
@@ -158,6 +163,14 @@ object QrStore {
     }
 
     fun isBankQr(content: String) = content.startsWith("000201")
+
+    /** Link web trong đoạn chữ (vd chữ chia sẻ từ Facebook "Xem bài này https://..."), chuẩn hoá thêm https:// nếu thiếu. */
+    fun urlOf(text: String): String? {
+        val t = text.trim()
+        Regex("""https?://\S+""", RegexOption.IGNORE_CASE).find(t)?.let { return it.value.trimEnd('.', ',', ')', '"', '\'') }
+        if (!t.contains(' ') && Regex("""^[\w-]+(\.[\w-]+)+(/\S*)?$""").matches(t)) return "https://$t"
+        return null
+    }
 
     private fun tlv(s: String): Map<String, String> {
         val out = HashMap<String, String>()

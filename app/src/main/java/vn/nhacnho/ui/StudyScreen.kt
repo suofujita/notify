@@ -146,7 +146,7 @@ fun StudyScreen(onDelete: (Course) -> Unit) {
             Spacer(Modifier.height(96.dp))
         }
 
-        ExtendedFloatingActionButton(
+        CatFab(
             onClick = { editing = Course(0, if (term == ALL) (terms.lastOrNull() ?: "2026.1") else term, "") },
             icon = { Icon(Icons.Default.Add, contentDescription = null) },
             text = { Text(tr("Môn học", "Course")) },

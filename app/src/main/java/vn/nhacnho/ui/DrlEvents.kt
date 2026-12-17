@@ -145,7 +145,7 @@ fun DrlEventsTab(onDelete: (DrlEvent) -> Unit) {
             }
         }
         if (term != null) {
-            ExtendedFloatingActionButton(
+            CatFab(
                 onClick = {
                     val c = Calendar.getInstance().apply {
                         add(Calendar.DAY_OF_YEAR, 1)

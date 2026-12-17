@@ -74,6 +74,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilterChip
 import androidx.compose.foundation.layout.height
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
@@ -129,7 +132,9 @@ enum class Section(val icon: String, private val vi: String, private val en: Str
     WISHES("🪷", "Điều ước", "Wishes"),
     RECORDER("🎙", "Ghi âm", "Recorder"),
     PDF("📄", "Đọc PDF", "PDF reader"),
+    SCAN("📷", "Scan tài liệu", "Scan documents"),
     CALC("🧮", "Máy tính", "Calculator"),
+    BACKUP("☁️", "Tài khoản Google & sao lưu", "Google account & backup"),
     TRASH("🗑", "Thùng rác", "Trash");
 
     val label: String get() = tr(vi, en)
@@ -220,6 +225,12 @@ fun MainScreen(resumeTick: Int, openId: Int, onOpenHandled: () -> Unit) {
         } else if (openId == -4) {
             section = Section.EXAMS
             onOpenHandled()
+        } else if (openId == -5) {
+            section = Section.PDF
+            onOpenHandled()
+        } else if (openId == -6) {
+            section = Section.QR
+            onOpenHandled()
         } else if (openId > 0) {
             repo.find(openId)?.takeIf { !it.inTrash }?.let {
                 section = Section.entries.first { s -> s.itemType == it.type }
@@ -256,7 +267,15 @@ fun MainScreen(resumeTick: Int, openId: Int, onOpenHandled: () -> Unit) {
                 Text(
                     tr("Nhắc nhở của mình", "My reminders"),
                     style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.padding(start = 24.dp, top = 24.dp, bottom = 12.dp),
+                    modifier = Modifier.padding(start = 24.dp, top = 24.dp, bottom = 4.dp),
+                )
+                val account = remember(drawer.isOpen) { vn.nhacnho.Backup.account(ctx) }
+                Text(
+                    if (account.isNotEmpty()) "👤 $account" else tr("👤 Chưa chọn tài khoản Google", "👤 No Google account chosen"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 24.dp, bottom = 12.dp)
+                        .clickable { section = Section.BACKUP; scope.launch { drawer.close() } },
                 )
                 Section.entries.forEach { s ->
                     if (s == Section.TRASH) HorizontalDivider(Modifier.padding(vertical = 8.dp))
@@ -272,7 +291,13 @@ fun MainScreen(resumeTick: Int, openId: Int, onOpenHandled: () -> Unit) {
                         },
                         selected = section == s,
                         onClick = {
-                            section = s
+                            if (s == Section.SCAN) {
+                                // Scan xong lưu thành PDF trong mục Đọc PDF
+                                vn.nhacnho.IncomingShare.startScan.value = true
+                                section = Section.PDF
+                            } else {
+                                section = s
+                            }
                             scope.launch { drawer.close() }
                         },
                         modifier = Modifier.padding(horizontal = 12.dp),
@@ -284,10 +309,19 @@ fun MainScreen(resumeTick: Int, openId: Int, onOpenHandled: () -> Unit) {
             }
         },
     ) {
+        Box(Modifier.fillMaxSize()) {
+        CatBackground()
         Scaffold(
+            containerColor = Color.Transparent,
             topBar = {
                 TopAppBar(
-                    title = { Text(if (section == Section.HOME) tr("Nhắc nhở của mình", "My reminders") else section.label) },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+                    title = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(if (section == Section.HOME) tr("Nhắc nhở của mình", "My reminders") else section.label)
+                            CatFace(Modifier.padding(start = 6.dp).size(30.dp), patch = Color(0xFFF2B26B))
+                        }
+                    },
                     navigationIcon = {
                         IconButton(onClick = { scope.launch { drawer.open() } }) {
                             Icon(Icons.Default.Menu, contentDescription = "Menu")
@@ -307,23 +341,24 @@ fun MainScreen(resumeTick: Int, openId: Int, onOpenHandled: () -> Unit) {
             snackbarHost = { SnackbarHost(snackbar) },
             floatingActionButton = {
                 section.itemType?.let { type ->
-                    FloatingActionButton(onClick = { editing = Item.blank(type) }) {
+                    CatFab(onClick = { editing = Item.blank(type) }, icon = {
                         Icon(Icons.Default.Add, contentDescription = tr("Thêm", "Add"))
-                    }
+                    })
                 }
                 if (section == Section.CALENDAR) {
-                    FloatingActionButton(onClick = { editing = blankEventOn(calDay) }) {
+                    CatFab(onClick = { editing = blankEventOn(calDay) }, icon = {
                         Icon(Icons.Default.Add, contentDescription = tr("Thêm sự kiện", "Add event"))
-                    }
+                    })
                 }
             },
         ) { pad ->
             Column(Modifier.padding(pad).fillMaxSize()) {
-                if (section != Section.CALC && section != Section.PDF && section != Section.QR) PermissionBanners(resumeTick)
+                if (section != Section.CALC && section != Section.PDF && section != Section.QR && section != Section.BACKUP) PermissionBanners(resumeTick)
                 when (section) {
                     Section.HOME -> HomeScreen(onOpen = { section = it })
                     Section.CALC -> CalculatorScreen()
-                    Section.PDF -> PdfScreen()
+                    Section.PDF, Section.SCAN -> PdfScreen()
+                    Section.BACKUP -> BackupScreen()
                     Section.QR -> QrScreen()
                     Section.CLASSES -> ClassesScreen(classesTab) { classesTab = it }
                     Section.EXAMS -> ExamsScreen()
@@ -406,6 +441,7 @@ fun MainScreen(resumeTick: Int, openId: Int, onOpenHandled: () -> Unit) {
                     }
                 }
             }
+        }
         }
     }
     }

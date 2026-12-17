@@ -61,4 +61,6 @@ dependencies {
     implementation("androidx.exifinterface:exifinterface:1.3.7")
     // Đọc / vẽ mã QR (mục "Mã QR")
     implementation("com.google.zxing:core:3.5.3")
+    // Scan tài liệu giấy thành PDF (trình scan của Google, chạy qua Play Services)
+    implementation("com.google.android.gms:play-services-mlkit-document-scanner:16.0.0")
 }

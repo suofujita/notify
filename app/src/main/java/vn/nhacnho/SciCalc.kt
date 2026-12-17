@@ -170,6 +170,14 @@ object SciCalc {
         Double.NaN
     }
 
+    /** Tính giá trị thực của biểu thức theo tham số t (đường cong tham số); NaN nếu không xác định. */
+    fun evalRealT(n: CNode, t: Double): Double = try {
+        val v = ev(n, CalcEnv(deg = false, vars = mapOf("t" to Num.real(t), "x" to Num.real(t))))
+        if (abs(v.im) > 1e-9 * (1 + abs(v.re))) Double.NaN else v.re
+    } catch (e: Exception) {
+        Double.NaN
+    }
+
     /** Biểu thức có dùng biến x không (để kiểm tra hàm đồ thị). */
     fun usesVar(n: CNode, name: String): Boolean = when (n) {
         is Var -> n.name == name

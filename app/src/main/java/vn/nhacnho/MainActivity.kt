@@ -40,8 +40,24 @@ class MainActivity : ComponentActivity() {
         openId.intValue = targetOf(intent)
     }
 
-    /** -2 = mở tab Ghi âm, -3 / -4 = mở Lịch học / Lịch thi (mục riêng), > 0 = mở chi tiết mục, -1 = không làm gì. */
+    /**
+     * -2 = mở tab Ghi âm, -3 / -4 = mở Lịch học / Lịch thi (mục riêng), -5 = Đọc PDF (file gửi sang),
+     * -6 = Mã QR · Đường dẫn (link chia sẻ sang), > 0 = mở chi tiết mục, -1 = không làm gì.
+     */
     private fun targetOf(intent: Intent): Int = when {
+        intent.action == Intent.ACTION_VIEW && intent.data != null -> {
+            IncomingShare.pdf.value = intent.data
+            -5
+        }
+        intent.action == Intent.ACTION_SEND && intent.type == "application/pdf" -> {
+            @Suppress("DEPRECATION")
+            val uri = intent.getParcelableExtra<android.net.Uri>(Intent.EXTRA_STREAM)
+            if (uri != null) { IncomingShare.pdf.value = uri; -5 } else -1
+        }
+        intent.action == Intent.ACTION_SEND && intent.type?.startsWith("text/") == true -> {
+            val text = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty().trim()
+            if (text.isNotEmpty()) { IncomingShare.link.value = text; -6 } else -1
+        }
         intent.getBooleanExtra(EXTRA_OPEN_RECORDER, false) -> -2
         intent.hasExtra(EXTRA_OPEN_CLASSES) -> if (intent.getIntExtra(EXTRA_OPEN_CLASSES, 0) == 1) -4 else -3
         else -> intent.getIntExtra(EXTRA_ID, -1)

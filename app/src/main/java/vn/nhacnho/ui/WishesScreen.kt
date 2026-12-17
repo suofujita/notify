@@ -117,7 +117,7 @@ fun WishesScreen() {
                 items(done, key = { "d" + it.id }) { w -> WishCard(w, onToggle = { repo.upsertWish(toggle(w)) }) { editing = w } }
             }
         }
-        ExtendedFloatingActionButton(
+        CatFab(
             onClick = { editing = Wish(0, "") },
             icon = { Icon(Icons.Default.Add, contentDescription = null) },
             text = { Text(tr("Điều ước", "Wish")) },

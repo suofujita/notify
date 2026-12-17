@@ -4,6 +4,17 @@ import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Button
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.filled.MoreVert
+import vn.nhacnho.IncomingShare
 import android.content.ContextWrapper
 import android.net.Uri
 import android.view.WindowManager
@@ -93,7 +104,7 @@ import java.io.File
 private fun defaultGroups() = listOf(tr("Sinh viên", "Student"), tr("Ngân hàng", "Bank"), tr("Khác", "Other"))
 
 /** Mục "Mã QR": lưu QR sinh viên, QR chuyển khoản... mở nhanh toàn màn hình, sáng tối đa để người khác quét. */
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun QrScreen() {
     val ctx = LocalContext.current
@@ -110,6 +121,18 @@ fun QrScreen() {
     var menuFor by remember { mutableStateOf<Long?>(null) }
     var deleting by remember { mutableStateOf<QrCode?>(null) }
     var cameraFile by rememberSaveable { mutableStateOf<String?>(null) }
+    var tab by rememberSaveable { mutableIntStateOf(0) } // 0 = Mã QR, 1 = Đường dẫn
+    var linkDraft by remember { mutableStateOf<QrCode?>(null) }
+
+    // Link chia sẻ từ app khác (Chrome, Facebook...) → tab Đường dẫn, mở sẵn hộp lưu
+    val incomingLink by IncomingShare.link.collectAsState()
+    LaunchedEffect(incomingLink) {
+        incomingLink?.let { text ->
+            IncomingShare.link.value = null
+            tab = 1
+            linkDraft = newLinkDraft(text)
+        }
+    }
 
     /** Ảnh vừa chọn / vừa chụp → chép vào app, đọc mã → mở hộp đặt tên. */
     fun importImage(uri: Uri, cleanup: File? = null) {
@@ -148,11 +171,21 @@ fun QrScreen() {
     }
 
     val groups = (defaultGroups() + codes.map { it.group }).filter { it.isNotBlank() }.distinct()
-    val shown = codes.filter { filter == null || it.group == filter }
+    val tabCodes = codes.filter { it.link == (tab == 1) }
+    val shown = tabCodes.filter { filter == null || it.group == filter }
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            val used = codes.map { it.group }.filter { it.isNotBlank() }.distinct()
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+                listOf(tr("🔳 Mã QR", "🔳 QR codes"), tr("🔗 Đường dẫn", "🔗 Links")).forEachIndexed { i, l ->
+                    SegmentedButton(
+                        selected = tab == i,
+                        onClick = { tab = i; filter = null },
+                        shape = SegmentedButtonDefaults.itemShape(i, 2),
+                    ) { Text(l, maxLines = 1) }
+                }
+            }
+            val used = tabCodes.map { it.group }.filter { it.isNotBlank() }.distinct()
             if (used.size > 1) {
                 Row(
                     Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp),
@@ -164,7 +197,14 @@ fun QrScreen() {
                     }
                 }
             }
-            if (shown.isEmpty()) {
+            if (tab == 1) {
+                LinkList(
+                    shown,
+                    onShowQr = { viewing = it.id },
+                    onEdit = { linkDraft = it },
+                    onDelete = { deleting = it },
+                )
+            } else if (shown.isEmpty()) {
                 Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
                     Text(
                         tr(
@@ -192,11 +232,16 @@ fun QrScreen() {
                             Box(Modifier.fillMaxWidth().padding(10.dp)) {
                                 QrPicture(c, preferImage = false, Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(8.dp)))
                                 Box(Modifier.align(Alignment.TopEnd)) {
+                                    IconButton(
+                                        onClick = { menuFor = c.id },
+                                        modifier = Modifier.size(34.dp).background(Color.White.copy(alpha = 0.85f), RoundedCornerShape(50)),
+                                    ) { Icon(Icons.Default.MoreVert, tr("Tuỳ chọn", "Options"), tint = Color.DarkGray) }
                                     DropdownMenu(expanded = menuFor == c.id, onDismissRequest = { menuFor = null }) {
-                                        DropdownMenuItem(text = { Text(tr("Sửa tên / nhóm", "Edit name / group")) }, onClick = { menuFor = null; draft = c })
+                                        DropdownMenuItem(text = { Text(tr("📤 Chia sẻ", "📤 Share")) }, onClick = { menuFor = null; shareQr(ctx, c) })
+                                        DropdownMenuItem(text = { Text(tr("✏️ Sửa tên / nhóm", "✏️ Edit name / group")) }, onClick = { menuFor = null; draft = c })
                                         DropdownMenuItem(text = { Text(tr("Lên trước", "Move up")) }, onClick = { menuFor = null; QrStore.move(ctx, c, -1) })
                                         DropdownMenuItem(text = { Text(tr("Xuống sau", "Move down")) }, onClick = { menuFor = null; QrStore.move(ctx, c, 1) })
-                                        DropdownMenuItem(text = { Text(tr("Xoá", "Delete")) }, onClick = { menuFor = null; deleting = c })
+                                        DropdownMenuItem(text = { Text(tr("🗑 Xoá", "🗑 Delete"), color = MaterialTheme.colorScheme.error) }, onClick = { menuFor = null; deleting = c })
                                     }
                                 }
                             }
@@ -214,10 +259,10 @@ fun QrScreen() {
         }
 
         Box(Modifier.align(Alignment.BottomEnd).padding(16.dp)) {
-            ExtendedFloatingActionButton(
-                onClick = { addMenu = true },
+            CatFab(
+                onClick = { if (tab == 1) linkDraft = newLinkDraft(clipboardText(ctx)) else addMenu = true },
                 icon = { Icon(Icons.Default.Add, null) },
-                text = { Text(tr("Thêm mã QR", "Add QR code")) },
+                text = { Text(if (tab == 1) tr("Thêm đường dẫn", "Add link") else tr("Thêm mã QR", "Add QR code")) },
             )
             DropdownMenu(expanded = addMenu, onDismissRequest = { addMenu = false }) {
                 DropdownMenuItem(
@@ -298,6 +343,15 @@ fun QrScreen() {
         )
     }
 
+    linkDraft?.let { d ->
+        LinkEditDialog(
+            initial = d,
+            groups = codes.filter { it.link }.map { it.group }.filter { it.isNotBlank() }.distinct(),
+            onDismiss = { linkDraft = null },
+            onSave = { QrStore.save(ctx, it); linkDraft = null },
+        )
+    }
+
     deleting?.let { c ->
         AlertDialog(
             onDismissRequest = { deleting = null },
@@ -309,7 +363,12 @@ fun QrScreen() {
 
     viewing?.let { id ->
         val start = shown.indexOfFirst { it.id == id }
-        if (start < 0) viewing = null else QrViewer(shown, start, onClose = { viewing = null })
+        if (start < 0) viewing = null else QrViewer(
+            shown, start,
+            onClose = { viewing = null },
+            onEdit = { c -> viewing = null; if (c.link) linkDraft = c else draft = c },
+            onDelete = { c -> viewing = null; deleting = c },
+        )
     }
 }
 
@@ -396,7 +455,7 @@ private fun QrPicture(code: QrCode, preferImage: Boolean, modifier: Modifier) {
 
 /** Xem toàn màn hình: nền trắng, độ sáng tối đa, giữ màn hình sáng; vuốt ngang để đổi mã. */
 @Composable
-private fun QrViewer(list: List<QrCode>, start: Int, onClose: () -> Unit) {
+private fun QrViewer(list: List<QrCode>, start: Int, onClose: () -> Unit, onEdit: (QrCode) -> Unit, onDelete: (QrCode) -> Unit) {
     val ctx = LocalContext.current
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         val window = (LocalView.current.parent as? DialogWindowProvider)?.window
@@ -423,7 +482,7 @@ private fun QrViewer(list: List<QrCode>, start: Int, onClose: () -> Unit) {
             HorizontalPager(pager, Modifier.fillMaxSize()) { page ->
                 val c = list[page]
                 Column(
-                    Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 56.dp),
+                    Modifier.fillMaxSize().padding(start = 20.dp, end = 20.dp, top = 56.dp, bottom = 120.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
@@ -443,11 +502,27 @@ private fun QrViewer(list: List<QrCode>, start: Int, onClose: () -> Unit) {
                             Text(if (original) tr("Xem mã gọn", "Show clean code") else tr("Xem ảnh gốc", "Show original image"))
                         }
                     }
+                    QrStore.urlOf(c.content)?.let { url ->
+                        Button(onClick = { openUrl(ctx, url) }) { Text(tr("🌐 Mở link", "🌐 Open link")) }
+                    }
                     if (c.content.isNotEmpty() && c.account == null && !QrStore.isBankQr(c.content)) {
                         TextButton(onClick = { copy(ctx, c.content) }) {
                             Text(c.content, color = Color.DarkGray, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 13.sp)
                         }
                     }
+                }
+            }
+            // Thanh nút dưới: chia sẻ (sang app ngân hàng...), lưu ảnh, đổi tên, xoá
+            val cur = list.getOrNull(pager.currentPage)
+            if (cur != null) {
+                Row(
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 44.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                ) {
+                    QrAction("📤", if (cur.account != null || QrStore.isBankQr(cur.content)) tr("Gửi app NH", "To bank app") else tr("Chia sẻ", "Share")) { shareQr(ctx, cur) }
+                    QrAction("💾", tr("Lưu ảnh", "Save image")) { saveQrToGallery(ctx, cur) }
+                    QrAction("✏️", tr("Đổi tên", "Rename")) { onEdit(cur) }
+                    QrAction("🗑", tr("Xoá", "Delete")) { onDelete(cur) }
                 }
             }
             IconButton(onClick = onClose, Modifier.align(Alignment.TopEnd).padding(8.dp)) {
@@ -462,6 +537,224 @@ private fun QrViewer(list: List<QrCode>, start: Int, onClose: () -> Unit) {
             }
         }
     }
+}
+
+private fun newLinkDraft(text: String): QrCode {
+    val url = QrStore.urlOf(text)
+    val title = if (url != null) text.replace(url, "").replace(url.removePrefix("https://"), "").trim().trim('-', '|', ':').trim() else ""
+    return QrCode(
+        id = System.currentTimeMillis(),
+        name = title.take(80).ifEmpty { url?.let { runCatching { Uri.parse(it).host?.removePrefix("www.") }.getOrNull() }.orEmpty() },
+        group = "",
+        content = url ?: text.trim(),
+        link = true,
+    )
+}
+
+private fun clipboardText(ctx: Context): String {
+    val t = runCatching {
+        ctx.getSystemService(ClipboardManager::class.java).primaryClip?.getItemAt(0)?.coerceToText(ctx)?.toString()
+    }.getOrNull().orEmpty()
+    return if (QrStore.urlOf(t) != null) t else ""
+}
+
+private fun openUrl(ctx: Context, url: String) {
+    try {
+        ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    } catch (e: Exception) {
+        Toast.makeText(ctx, tr("Không mở được link", "Couldn't open the link"), Toast.LENGTH_SHORT).show()
+    }
+}
+
+/** Tab "Đường dẫn": danh sách link đã lưu, chạm để mở. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun LinkList(list: List<QrCode>, onShowQr: (QrCode) -> Unit, onEdit: (QrCode) -> Unit, onDelete: (QrCode) -> Unit) {
+    val ctx = LocalContext.current
+    if (list.isEmpty()) {
+        Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+            Text(
+                tr(
+                    "Chưa có đường dẫn nào.\nBấm \"Thêm đường dẫn\" (link đã sao chép sẽ tự điền), hoặc trong Chrome / Facebook bấm Chia sẻ → Nhắc nhở.\n\nChạm vào link để mở, giữ lâu để sửa.",
+                    "No links yet.\nTap \"Add link\" (a copied link is filled in), or in Chrome / Facebook tap Share → NhacNho.\n\nTap a link to open it, long-press to edit.",
+                ),
+                textAlign = TextAlign.Center,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        return
+    }
+    LazyColumn(
+        contentPadding = PaddingValues(start = 12.dp, top = 8.dp, end = 12.dp, bottom = 96.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items(list, key = { it.id }) { c ->
+            var menu by remember { mutableStateOf(false) }
+            Card(
+                Modifier.fillMaxWidth().combinedClickable(
+                    onClick = { QrStore.urlOf(c.content)?.let { openUrl(ctx, it) } ?: copy(ctx, c.content) },
+                    onLongClick = { menu = true },
+                ),
+            ) {
+                Row(Modifier.padding(start = 14.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("🔗", fontSize = 24.sp)
+                    Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                        Text(c.name.ifBlank { c.content }, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(c.content, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (c.group.isNotBlank()) Text("🏷 ${c.group}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    IconButton(onClick = { copy(ctx, c.content) }) { Text("📋") }
+                    Box {
+                        IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, tr("Tuỳ chọn", "Options")) }
+                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            DropdownMenuItem(text = { Text(tr("🔳 Hiện mã QR", "🔳 Show as QR")) }, onClick = { menu = false; onShowQr(c) })
+                            DropdownMenuItem(text = { Text(tr("📤 Chia sẻ", "📤 Share")) }, onClick = {
+                                menu = false
+                                ctx.startActivity(
+                                    Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, c.content), null)
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                                )
+                            })
+                            DropdownMenuItem(text = { Text(tr("✏️ Sửa", "✏️ Edit")) }, onClick = { menu = false; onEdit(c) })
+                            DropdownMenuItem(text = { Text(tr("🗑 Xoá", "🗑 Delete")) }, onClick = { menu = false; onDelete(c) })
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LinkEditDialog(initial: QrCode, groups: List<String>, onDismiss: () -> Unit, onSave: (QrCode) -> Unit) {
+    var url by remember { mutableStateOf(initial.content) }
+    var name by remember { mutableStateOf(initial.name) }
+    var group by remember { mutableStateOf(initial.group) }
+    val ok = url.isNotBlank()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(tr("Lưu đường dẫn", "Save link")) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    url, { url = it },
+                    label = { Text(tr("Đường dẫn (link)", "Link (URL)")) },
+                    placeholder = { Text("https://...") },
+                    minLines = 2, modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    name, { name = it },
+                    label = { Text(tr("Tên (vd: Đăng ký học, Nhóm lớp...)", "Name (e.g. Course signup, Class group...)")) },
+                    singleLine = true, modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(group, { group = it }, label = { Text(tr("Nhóm", "Group")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                if (groups.isNotEmpty()) {
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        groups.forEach { g -> FilterChip(selected = group == g, onClick = { group = g }, label = { Text(g) }) }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = ok, onClick = {
+                val u = QrStore.urlOf(url) ?: url.trim()
+                onSave(initial.copy(content = u, name = name.trim().ifBlank { Uri.parse(u).host?.removePrefix("www.") ?: u }, group = group.trim(), link = true))
+            }) { Text(tr("Lưu", "Save")) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Huỷ", "Cancel")) } },
+    )
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun QrAction(icon: String, label: String, onClick: () -> Unit) {
+    Column(
+        Modifier.clip(RoundedCornerShape(14.dp)).combinedClickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(icon, fontSize = 24.sp)
+        Text(label, color = Color.DarkGray, fontSize = 12.sp)
+    }
+}
+
+/** Vẽ mã QR thành ảnh PNG (nền trắng, tên ở dưới); mã không đọc được thì dùng ảnh gốc. */
+private fun qrImageFile(ctx: Context, c: QrCode): File? {
+    val dir = File(ctx.filesDir, "qr_share").apply { mkdirs() }
+    dir.listFiles()?.forEach { it.delete() }
+    val safe = c.name.replace(Regex("[^\\p{L}\\p{N}_ -]"), "_").ifBlank { "QR" }
+    val out = File(dir, "$safe.png")
+    val m = c.content.takeIf { it.isNotEmpty() }?.let { QrStore.encode(it) }
+    if (m == null) {
+        if (c.path.isEmpty()) return null
+        return runCatching { File(c.path).copyTo(File(dir, "$safe.${c.path.substringAfterLast('.', "jpg")}"), overwrite = true) }.getOrNull()
+    }
+    val cell = 16
+    val pad = 48
+    val size = m.width * cell
+    val bmp = android.graphics.Bitmap.createBitmap(size + pad * 2, size + pad * 2 + 70, android.graphics.Bitmap.Config.ARGB_8888)
+    val cv = android.graphics.Canvas(bmp)
+    cv.drawColor(android.graphics.Color.WHITE)
+    val paint = android.graphics.Paint().apply { color = android.graphics.Color.BLACK }
+    for (y in 0 until m.height) for (x in 0 until m.width) {
+        if (m.get(x, y)) cv.drawRect((pad + x * cell).toFloat(), (pad + y * cell).toFloat(), (pad + (x + 1) * cell).toFloat(), (pad + (y + 1) * cell).toFloat(), paint)
+    }
+    val tp = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.BLACK; textSize = 40f; textAlign = android.graphics.Paint.Align.CENTER
+    }
+    cv.drawText(c.name.take(40), (bmp.width / 2).toFloat(), (size + pad + 60).toFloat(), tp)
+    out.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+    bmp.recycle()
+    return out
+}
+
+/** Chia sẻ ảnh mã QR (chọn app ngân hàng, Zalo, Messenger...); QR chuyển khoản kèm số tài khoản. */
+private fun shareQr(ctx: Context, c: QrCode) {
+    val f = qrImageFile(ctx, c)
+    if (f == null) {
+        Toast.makeText(ctx, tr("Mã này không có ảnh để chia sẻ", "This code has no image to share"), Toast.LENGTH_SHORT).show()
+        return
+    }
+    val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", f)
+    val text = listOfNotNull(c.name, c.account?.let { tr("STK: $it", "Account: $it") }, QrStore.urlOf(c.content)).joinToString("\n")
+    val send = Intent(Intent.ACTION_SEND)
+        .setType(if (f.name.endsWith(".png")) "image/png" else "image/*")
+        .putExtra(Intent.EXTRA_STREAM, uri)
+        .putExtra(Intent.EXTRA_TEXT, text)
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    try {
+        ctx.startActivity(Intent.createChooser(send, tr("Gửi mã QR", "Send QR code")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    } catch (e: Exception) {
+        Toast.makeText(ctx, tr("Không có app nào nhận ảnh", "No app can receive the image"), Toast.LENGTH_SHORT).show()
+    }
+}
+
+/** Lưu ảnh mã QR vào Thư viện ảnh (Pictures/NhacNho) để mở trong app ngân hàng → Quét QR → Chọn ảnh. */
+private fun saveQrToGallery(ctx: Context, c: QrCode) {
+    val f = qrImageFile(ctx, c)
+    if (f == null) {
+        Toast.makeText(ctx, tr("Mã này không có ảnh", "This code has no image"), Toast.LENGTH_SHORT).show()
+        return
+    }
+    if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q) {
+        // Android 9 trở xuống cần quyền bộ nhớ: dùng Chia sẻ → Lưu vào Ảnh thay thế
+        shareQr(ctx, c)
+        return
+    }
+    val ok = runCatching {
+        val values = android.content.ContentValues().apply {
+            put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, "QR_${System.currentTimeMillis()}_${f.name}")
+            put(android.provider.MediaStore.Images.Media.MIME_TYPE, if (f.name.endsWith(".png")) "image/png" else "image/jpeg")
+            put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "Pictures/NhacNho")
+        }
+        val uri = ctx.contentResolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: error("insert")
+        ctx.contentResolver.openOutputStream(uri)?.use { os -> f.inputStream().use { it.copyTo(os) } } ?: error("open")
+    }.isSuccess
+    Toast.makeText(
+        ctx,
+        if (ok) tr("Đã lưu vào Ảnh (Pictures/NhacNho). Mở app ngân hàng → Quét QR → chọn ảnh.", "Saved to Photos (Pictures/NhacNho). In your bank app: Scan QR → pick image.")
+        else tr("Không lưu được ảnh", "Couldn't save the image"),
+        Toast.LENGTH_LONG,
+    ).show()
 }
 
 private fun copy(ctx: Context, text: String) {

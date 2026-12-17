@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 6–11: sao lưu tự động vào tài khoản Google của máy (Google Drive, tối đa 25 MB).
+     Giữ mọi dữ liệu (nhắc nhở, ghi chú, lịch học, chi tiêu, PDF + ghi chú...), bỏ file tạm. -->
+<full-backup-content>
+    <include domain="sharedpref" path="." />
+    <include domain="file" path="." />
+    <include domain="database" path="." />
+    <exclude domain="file" path="camera_tmp" />
+    <exclude domain="file" path="pdf_export" />
+    <exclude domain="file" path="backup_tmp" />
+    <!-- Ghi âm thường nặng, dễ vượt giới hạn 25 MB của Google (vượt là không sao lưu được gì) → chỉ có trong file sao lưu .zip -->
+    <exclude domain="file" path="audio" />
+</full-backup-content>
