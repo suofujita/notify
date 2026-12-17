@@ -17,7 +17,7 @@ import java.util.zip.ZipOutputStream
  * File .zip gồm thư mục shared_prefs (mọi danh sách, cài đặt) và files (ảnh, ghi âm, PDF...).
  */
 object Backup {
-    private val SKIP_DIRS = setOf("camera_tmp", "pdf_export", "backup_tmp")
+    private val SKIP_DIRS = setOf("camera_tmp", "pdf_export", "backup_tmp", "qr_share")
     private const val MARK = "nhacnho_backup.txt"
 
     /** Tài khoản Google người dùng đã chọn (chỉ để hiển thị, không cần mật khẩu). */

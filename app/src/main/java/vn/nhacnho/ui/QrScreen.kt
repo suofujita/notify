@@ -232,11 +232,16 @@ fun QrScreen() {
                             Box(Modifier.fillMaxWidth().padding(10.dp)) {
                                 QrPicture(c, preferImage = false, Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(8.dp)))
                                 Box(Modifier.align(Alignment.TopEnd)) {
+                                    IconButton(
+                                        onClick = { menuFor = c.id },
+                                        modifier = Modifier.size(34.dp).background(Color.White.copy(alpha = 0.85f), RoundedCornerShape(50)),
+                                    ) { Icon(Icons.Default.MoreVert, tr("Tuỳ chọn", "Options"), tint = Color.DarkGray) }
                                     DropdownMenu(expanded = menuFor == c.id, onDismissRequest = { menuFor = null }) {
-                                        DropdownMenuItem(text = { Text(tr("Sửa tên / nhóm", "Edit name / group")) }, onClick = { menuFor = null; draft = c })
+                                        DropdownMenuItem(text = { Text(tr("📤 Chia sẻ", "📤 Share")) }, onClick = { menuFor = null; shareQr(ctx, c) })
+                                        DropdownMenuItem(text = { Text(tr("✏️ Sửa tên / nhóm", "✏️ Edit name / group")) }, onClick = { menuFor = null; draft = c })
                                         DropdownMenuItem(text = { Text(tr("Lên trước", "Move up")) }, onClick = { menuFor = null; QrStore.move(ctx, c, -1) })
                                         DropdownMenuItem(text = { Text(tr("Xuống sau", "Move down")) }, onClick = { menuFor = null; QrStore.move(ctx, c, 1) })
-                                        DropdownMenuItem(text = { Text(tr("Xoá", "Delete")) }, onClick = { menuFor = null; deleting = c })
+                                        DropdownMenuItem(text = { Text(tr("🗑 Xoá", "🗑 Delete"), color = MaterialTheme.colorScheme.error) }, onClick = { menuFor = null; deleting = c })
                                     }
                                 }
                             }
@@ -358,7 +363,12 @@ fun QrScreen() {
 
     viewing?.let { id ->
         val start = shown.indexOfFirst { it.id == id }
-        if (start < 0) viewing = null else QrViewer(shown, start, onClose = { viewing = null })
+        if (start < 0) viewing = null else QrViewer(
+            shown, start,
+            onClose = { viewing = null },
+            onEdit = { c -> viewing = null; if (c.link) linkDraft = c else draft = c },
+            onDelete = { c -> viewing = null; deleting = c },
+        )
     }
 }
 
@@ -445,7 +455,7 @@ private fun QrPicture(code: QrCode, preferImage: Boolean, modifier: Modifier) {
 
 /** Xem toàn màn hình: nền trắng, độ sáng tối đa, giữ màn hình sáng; vuốt ngang để đổi mã. */
 @Composable
-private fun QrViewer(list: List<QrCode>, start: Int, onClose: () -> Unit) {
+private fun QrViewer(list: List<QrCode>, start: Int, onClose: () -> Unit, onEdit: (QrCode) -> Unit, onDelete: (QrCode) -> Unit) {
     val ctx = LocalContext.current
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         val window = (LocalView.current.parent as? DialogWindowProvider)?.window
@@ -472,7 +482,7 @@ private fun QrViewer(list: List<QrCode>, start: Int, onClose: () -> Unit) {
             HorizontalPager(pager, Modifier.fillMaxSize()) { page ->
                 val c = list[page]
                 Column(
-                    Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 56.dp),
+                    Modifier.fillMaxSize().padding(start = 20.dp, end = 20.dp, top = 56.dp, bottom = 120.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
@@ -500,6 +510,19 @@ private fun QrViewer(list: List<QrCode>, start: Int, onClose: () -> Unit) {
                             Text(c.content, color = Color.DarkGray, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 13.sp)
                         }
                     }
+                }
+            }
+            // Thanh nút dưới: chia sẻ (sang app ngân hàng...), lưu ảnh, đổi tên, xoá
+            val cur = list.getOrNull(pager.currentPage)
+            if (cur != null) {
+                Row(
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 44.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                ) {
+                    QrAction("📤", if (cur.account != null || QrStore.isBankQr(cur.content)) tr("Gửi app NH", "To bank app") else tr("Chia sẻ", "Share")) { shareQr(ctx, cur) }
+                    QrAction("💾", tr("Lưu ảnh", "Save image")) { saveQrToGallery(ctx, cur) }
+                    QrAction("✏️", tr("Đổi tên", "Rename")) { onEdit(cur) }
+                    QrAction("🗑", tr("Xoá", "Delete")) { onDelete(cur) }
                 }
             }
             IconButton(onClick = onClose, Modifier.align(Alignment.TopEnd).padding(8.dp)) {
@@ -640,6 +663,98 @@ private fun LinkEditDialog(initial: QrCode, groups: List<String>, onDismiss: () 
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Huỷ", "Cancel")) } },
     )
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun QrAction(icon: String, label: String, onClick: () -> Unit) {
+    Column(
+        Modifier.clip(RoundedCornerShape(14.dp)).combinedClickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(icon, fontSize = 24.sp)
+        Text(label, color = Color.DarkGray, fontSize = 12.sp)
+    }
+}
+
+/** Vẽ mã QR thành ảnh PNG (nền trắng, tên ở dưới); mã không đọc được thì dùng ảnh gốc. */
+private fun qrImageFile(ctx: Context, c: QrCode): File? {
+    val dir = File(ctx.filesDir, "qr_share").apply { mkdirs() }
+    dir.listFiles()?.forEach { it.delete() }
+    val safe = c.name.replace(Regex("[^\\p{L}\\p{N}_ -]"), "_").ifBlank { "QR" }
+    val out = File(dir, "$safe.png")
+    val m = c.content.takeIf { it.isNotEmpty() }?.let { QrStore.encode(it) }
+    if (m == null) {
+        if (c.path.isEmpty()) return null
+        return runCatching { File(c.path).copyTo(File(dir, "$safe.${c.path.substringAfterLast('.', "jpg")}"), overwrite = true) }.getOrNull()
+    }
+    val cell = 16
+    val pad = 48
+    val size = m.width * cell
+    val bmp = android.graphics.Bitmap.createBitmap(size + pad * 2, size + pad * 2 + 70, android.graphics.Bitmap.Config.ARGB_8888)
+    val cv = android.graphics.Canvas(bmp)
+    cv.drawColor(android.graphics.Color.WHITE)
+    val paint = android.graphics.Paint().apply { color = android.graphics.Color.BLACK }
+    for (y in 0 until m.height) for (x in 0 until m.width) {
+        if (m.get(x, y)) cv.drawRect((pad + x * cell).toFloat(), (pad + y * cell).toFloat(), (pad + (x + 1) * cell).toFloat(), (pad + (y + 1) * cell).toFloat(), paint)
+    }
+    val tp = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.BLACK; textSize = 40f; textAlign = android.graphics.Paint.Align.CENTER
+    }
+    cv.drawText(c.name.take(40), (bmp.width / 2).toFloat(), (size + pad + 60).toFloat(), tp)
+    out.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+    bmp.recycle()
+    return out
+}
+
+/** Chia sẻ ảnh mã QR (chọn app ngân hàng, Zalo, Messenger...); QR chuyển khoản kèm số tài khoản. */
+private fun shareQr(ctx: Context, c: QrCode) {
+    val f = qrImageFile(ctx, c)
+    if (f == null) {
+        Toast.makeText(ctx, tr("Mã này không có ảnh để chia sẻ", "This code has no image to share"), Toast.LENGTH_SHORT).show()
+        return
+    }
+    val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", f)
+    val text = listOfNotNull(c.name, c.account?.let { tr("STK: $it", "Account: $it") }, QrStore.urlOf(c.content)).joinToString("\n")
+    val send = Intent(Intent.ACTION_SEND)
+        .setType(if (f.name.endsWith(".png")) "image/png" else "image/*")
+        .putExtra(Intent.EXTRA_STREAM, uri)
+        .putExtra(Intent.EXTRA_TEXT, text)
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    try {
+        ctx.startActivity(Intent.createChooser(send, tr("Gửi mã QR", "Send QR code")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    } catch (e: Exception) {
+        Toast.makeText(ctx, tr("Không có app nào nhận ảnh", "No app can receive the image"), Toast.LENGTH_SHORT).show()
+    }
+}
+
+/** Lưu ảnh mã QR vào Thư viện ảnh (Pictures/NhacNho) để mở trong app ngân hàng → Quét QR → Chọn ảnh. */
+private fun saveQrToGallery(ctx: Context, c: QrCode) {
+    val f = qrImageFile(ctx, c)
+    if (f == null) {
+        Toast.makeText(ctx, tr("Mã này không có ảnh", "This code has no image"), Toast.LENGTH_SHORT).show()
+        return
+    }
+    if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q) {
+        // Android 9 trở xuống cần quyền bộ nhớ: dùng Chia sẻ → Lưu vào Ảnh thay thế
+        shareQr(ctx, c)
+        return
+    }
+    val ok = runCatching {
+        val values = android.content.ContentValues().apply {
+            put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, "QR_${System.currentTimeMillis()}_${f.name}")
+            put(android.provider.MediaStore.Images.Media.MIME_TYPE, if (f.name.endsWith(".png")) "image/png" else "image/jpeg")
+            put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "Pictures/NhacNho")
+        }
+        val uri = ctx.contentResolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: error("insert")
+        ctx.contentResolver.openOutputStream(uri)?.use { os -> f.inputStream().use { it.copyTo(os) } } ?: error("open")
+    }.isSuccess
+    Toast.makeText(
+        ctx,
+        if (ok) tr("Đã lưu vào Ảnh (Pictures/NhacNho). Mở app ngân hàng → Quét QR → chọn ảnh.", "Saved to Photos (Pictures/NhacNho). In your bank app: Scan QR → pick image.")
+        else tr("Không lưu được ảnh", "Couldn't save the image"),
+        Toast.LENGTH_LONG,
+    ).show()
 }
 
 private fun copy(ctx: Context, text: String) {

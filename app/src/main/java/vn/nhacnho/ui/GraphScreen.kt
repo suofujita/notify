@@ -261,9 +261,124 @@ fun GraphPanel() {
 
 private fun gcdInt(a: Int, b: Int): Int = if (b == 0) a else gcdInt(b, a % b)
 
-/** Tab Lissajous: x = sin(a·t + δ), y = sin(b·t). */
+/** Tab Lissajous: chọn giữa mẫu x = sin(a·t + δ), y = sin(b·t) và tự nhập x(t), y(t). */
 @Composable
 fun LissajousPanel() {
+    var custom by rememberSaveable { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            FilterChip(selected = !custom, onClick = { custom = false }, label = { Text(tr("〰 Mẫu sin", "〰 Sine preset")) })
+            FilterChip(selected = custom, onClick = { custom = true }, label = { Text(tr("✏️ Tự nhập x(t), y(t)", "✏️ Custom x(t), y(t)")) })
+        }
+        if (custom) ParametricPanel() else SinePanel()
+    }
+}
+
+/** Mẫu có sẵn cho đường cong tham số: tên, x(t), y(t), t chạy tới k·π. */
+private fun paramPresets() = listOf(
+    Triple("Lissajous 3:2", "sin(3t + π/2)", "sin(2t)") to 2,
+    Triple("Lissajous 5:4", "sin(5t)", "sin(4t + π/4)") to 2,
+    Triple(tr("Trái tim", "Heart"), "16sin(t)^3", "13cos(t) − 5cos(2t) − 2cos(3t) − cos(4t)") to 2,
+    Triple(tr("Hoa hồng", "Rose"), "cos(4t)cos(t)", "cos(4t)sin(t)") to 2,
+    Triple(tr("Xoắn ốc", "Spiral"), "t cos(t)", "t sin(t)") to 10,
+    Triple("Epicycloid", "5cos(t) − cos(5t)", "5sin(t) − sin(5t)") to 2,
+)
+
+/** Đường cong tham số tự nhập: x = f(t), y = g(t), t từ 0 tới t_max; tự co giãn cho vừa khung. */
+@Composable
+private fun ParametricPanel() {
+    var xText by rememberSaveable { mutableStateOf("sin(3t + π/2)") }
+    var yText by rememberSaveable { mutableStateOf("sin(2t)") }
+    var tPi by rememberSaveable { mutableStateOf(2) } // t chạy tới tPi·π
+    val scheme = MaterialTheme.colorScheme
+    val xn = remember(xText) { parseFunction(xText) }
+    val yn = remember(yText) { parseFunction(yText) }
+    val pts = remember(xn, yn, tPi) {
+        if (xn == null || yn == null) emptyList()
+        else {
+            val n = 3000
+            val tMax = tPi * PI
+            List(n + 1) { j -> val t = tMax * j / n; SciCalc.evalRealT(xn, t) to SciCalc.evalRealT(yn, t) }
+        }
+    }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
+        Canvas(
+            Modifier.fillMaxWidth().aspectRatio(1f).padding(vertical = 4.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(scheme.surfaceVariant.copy(alpha = 0.35f)),
+        ) {
+            val ok = pts.filter { it.first.isFinite() && it.second.isFinite() }
+            if (ok.size < 2) return@Canvas
+            val minX = ok.minOf { it.first }; val maxX = ok.maxOf { it.first }
+            val minY = ok.minOf { it.second }; val maxY = ok.maxOf { it.second }
+            val span = maxOf(maxX - minX, maxY - minY, 1e-9)
+            val r = size.minDimension * 0.44f
+            val scale = (2 * r / span).toFloat()
+            val cx = ((minX + maxX) / 2).toFloat()
+            val cy = ((minY + maxY) / 2).toFloat()
+            val c = Offset(size.width / 2f, size.height / 2f)
+            // trục toạ độ nếu gốc nằm trong khung
+            val ox = c.x - cx * scale
+            val oy = c.y + cy * scale
+            val axis = scheme.outlineVariant
+            if (ox in 0f..size.width) drawLine(axis, Offset(ox, 0f), Offset(ox, size.height), 1.5f)
+            if (oy in 0f..size.height) drawLine(axis, Offset(0f, oy), Offset(size.width, oy), 1.5f)
+            val path = Path()
+            var pen = false
+            for ((x, y) in pts) {
+                if (!x.isFinite() || !y.isFinite()) { pen = false; continue }
+                val px = c.x + (x.toFloat() - cx) * scale
+                val py = c.y - (y.toFloat() - cy) * scale
+                if (pen) path.lineTo(px, py) else path.moveTo(px, py)
+                pen = true
+            }
+            drawPath(path, scheme.primary, style = Stroke(width = 4f))
+        }
+        OutlinedTextField(
+            xText, { xText = it },
+            label = { Text("x(t) =") },
+            isError = xn == null,
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            yText, { yText = it },
+            label = { Text("y(t) =") },
+            isError = yn == null,
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+        )
+        Text(
+            tr(
+                "Dùng biến t; có sin cos tan, √, ^, ³, π, e, ln, log... Ví dụ: 2sin(3t), cos(t)^3, t cos(t)",
+                "Use variable t; sin cos tan, √, ^, ³, π, e, ln, log... e.g. 2sin(3t), cos(t)^3, t cos(t)",
+            ),
+            fontSize = 12.sp,
+            color = scheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 4.dp),
+        )
+        Text(tr("t chạy từ 0 tới", "t goes from 0 to") + " ${tPi}π", fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp))
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(1, 2, 4, 6, 10, 20).forEach { k -> FilterChip(selected = tPi == k, onClick = { tPi = k }, label = { Text("${k}π") }) }
+        }
+        Text(tr("Mẫu", "Presets"), fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp))
+        Row(
+            Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            paramPresets().forEach { (p, k) ->
+                AssistChip(onClick = { xText = p.second; yText = p.third; tPi = k }, label = { Text(p.first) })
+            }
+        }
+    }
+}
+
+/** Mẫu x = sin(a·t + δ), y = sin(b·t) với thanh trượt. */
+@Composable
+private fun SinePanel() {
     var a by rememberSaveable { mutableStateOf(3) }
     var b by rememberSaveable { mutableStateOf(2) }
     var phase by rememberSaveable { mutableStateOf(90f) } // độ
