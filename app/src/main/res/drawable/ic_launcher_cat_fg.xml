@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Icon app: mèo tam thể nhắm mắt cười, ôm cá đỏ. Tự vẽ (vector) theo ý tưởng hoa gửi, không chép ảnh gốc. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- tai -->
+    <path android:fillColor="#5E5A59" android:strokeColor="#2B211E" android:strokeWidth="2.2" android:strokeLineJoin="round" android:pathData="M33,46 L35.5,27.5 L50,37 Z" />
+    <path android:fillColor="#E7A548" android:strokeColor="#2B211E" android:strokeWidth="2.2" android:strokeLineJoin="round" android:pathData="M58,37 L72.5,27.5 L75,46 Z" />
+    <path android:fillColor="#F5A9A6" android:pathData="M37,40 L38,31.5 L45,36.5 Z M63,36.5 L70,31.5 L71,40 Z" />
+    <!-- đầu + mảng lông -->
+    <path android:fillColor="#FFFFFF" android:pathData="M31,54 a23,20 0 1,0 46,0 a23,20 0 1,0 -46,0 Z" />
+    <group>
+        <clip-path android:pathData="M31,54 a23,20 0 1,0 46,0 a23,20 0 1,0 -46,0 Z" />
+        <path android:fillColor="#5E5A59" android:pathData="M24.00,37.00 a13,13 0 1,0 26,0 a13,13 0 1,0 -26,0 Z" />
+        <path android:fillColor="#E7A548" android:pathData="M58.00,39.00 a14,14 0 1,0 28,0 a14,14 0 1,0 -28,0 Z" />
+    </group>
+    <path android:strokeColor="#2B211E" android:strokeWidth="2.2" android:pathData="M31,54 a23,20 0 1,0 46,0 a23,20 0 1,0 -46,0 Z" />
+    <!-- má hồng -->
+    <path android:fillColor="#F7B9B4" android:pathData="M35.30,58.00 a3.2,3.2 0 1,0 6.4,0 a3.2,3.2 0 1,0 -6.4,0 Z M66.30,58.00 a3.2,3.2 0 1,0 6.4,0 a3.2,3.2 0 1,0 -6.4,0 Z" />
+    <!-- mắt nhắm cười -->
+    <path android:strokeColor="#2B211E" android:strokeWidth="2" android:strokeLineCap="round" android:pathData="M40.5,52.5 Q44.5,47.5 48.5,52.5 M59.5,52.5 Q63.5,47.5 67.5,52.5" />
+    <!-- miệng + lưỡi -->
+    <path android:fillColor="#F28C8C" android:pathData="M51.6,58.2 Q54,63.2 56.4,58.2 Z" />
+    <path android:strokeColor="#2B211E" android:strokeWidth="1.8" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M50.5,57.2 L54,59.6 L57.5,57.2" />
+    <!-- ria -->
+    <path android:strokeColor="#2B211E" android:strokeWidth="1.6" android:strokeLineCap="round" android:pathData="M26,54.5 L32.5,55.8 M26.5,59.5 L32.5,58.6 M75.5,55.8 L82,54.5 M75.5,58.6 L81.5,59.5" />
+    <!-- cá đỏ -->
+    <path android:fillColor="#EA5A35" android:strokeColor="#2B211E" android:strokeWidth="2.2" android:strokeLineJoin="round" android:pathData="M40,72 L31,65.5 L32.5,78.5 Z" />
+    <path android:fillColor="#EA5A35" android:strokeColor="#2B211E" android:strokeWidth="2.2" android:pathData="M39,72 a15.5,7.5 0 1,0 31,0 a15.5,7.5 0 1,0 -31,0 Z" />
+    <path android:strokeColor="#FFD27A" android:strokeWidth="1.5" android:strokeLineCap="round" android:pathData="M47,67.5 q1.6,2.2 0,4.4 q-1.6,2.2 0,4.4 M52.5,66.5 q1.6,2.2 0,4.4 q-1.6,2.2 0,4.4 M58,67.5 q1.6,2.2 0,4.4 q-1.6,2.2 0,4.4" />
+    <path android:fillColor="#FFFFFF" android:strokeColor="#2B211E" android:strokeWidth="1.5" android:pathData="M61.90,69.50 a2.6,2.6 0 1,0 5.2,0 a2.6,2.6 0 1,0 -5.2,0 Z" />
+    <path android:fillColor="#2B211E" android:pathData="M63.80,69.50 a1.2,1.2 0 1,0 2.4,0 a1.2,1.2 0 1,0 -2.4,0 Z" />
+    <!-- hai bàn chân ôm cá -->
+    <path android:fillColor="#FFFFFF" android:strokeColor="#2B211E" android:strokeWidth="2.2" android:pathData="M36.90,66.50 a4.6,4.6 0 1,0 9.2,0 a4.6,4.6 0 1,0 -9.2,0 Z M64.40,75.00 a4.6,4.6 0 1,0 9.2,0 a4.6,4.6 0 1,0 -9.2,0 Z" />
+</vector>
