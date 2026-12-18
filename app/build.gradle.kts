@@ -50,6 +50,8 @@ dependencies {
     implementation("androidx.exifinterface:exifinterface:1.3.7")
     // Đọc / vẽ mã QR (mục "Mã QR")
     implementation("com.google.zxing:core:3.5.3")
+    // Đọc PDF: PDFium bản mới kèm app (đọc được nhiều file hơn PdfRenderer có sẵn, hỗ trợ PDF có mật khẩu)
+    implementation("io.legere:pdfiumandroid:1.0.30")
     // Scan tài liệu giấy thành PDF (trình scan của Google, chạy qua Play Services)
     implementation("com.google.android.gms:play-services-mlkit-document-scanner:16.0.0")
 }

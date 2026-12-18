@@ -8,9 +8,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.pdf.PdfDocument
-import android.graphics.pdf.PdfRenderer
 import android.net.Uri
-import android.os.ParcelFileDescriptor
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
@@ -28,15 +26,19 @@ data class PdfDoc(
     val pages: Int,
     val lastPage: Int = 0,
     val openedAt: Long = System.currentTimeMillis(),
+    /** Mật khẩu mở file (nếu PDF có đặt mật khẩu), chỉ lưu trong máy. */
+    val password: String? = null,
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("id", id).put("name", name).put("path", path).put("pages", pages)
         .put("lastPage", lastPage).put("openedAt", openedAt)
+        .apply { if (password != null) put("pw", password) }
 
     companion object {
         fun fromJson(o: JSONObject) = PdfDoc(
             o.getString("id"), o.optString("name", "PDF"), o.getString("path"),
             o.optInt("pages", 0), o.optInt("lastPage", 0), o.optLong("openedAt", 0),
+            if (o.has("pw")) o.optString("pw") else null,
         )
     }
 }
@@ -103,6 +105,9 @@ data class PdfAnn(
 sealed class PdfImport {
     data class Ok(val doc: PdfDoc) : PdfImport()
     data class Failed(val reason: String) : PdfImport()
+
+    /** File có mật khẩu: hỏi người dùng rồi gọi [PdfStore.unlock]. [wrong] = vừa nhập sai. */
+    data class NeedPassword(val path: String, val name: String, val wrong: Boolean) : PdfImport()
 }
 
 /** Lưu danh sách PDF + chú thích của từng file (SharedPreferences riêng "pdf_notes"). */
@@ -135,42 +140,62 @@ class PdfStore private constructor(context: Context) {
             ))
         val f = File(doc.path)
         val name = (nameHint ?: doc.name).let { if (it.endsWith(".pdf", true)) it else "$it.pdf" }
-        val err = check(f)
-        if (err != null) {
-            f.delete()
-            return PdfImport.Failed(err)
+        return add(f, name, null)
+    }
+
+    /** Thử mở lại file có mật khẩu với [password] người dùng vừa nhập. */
+    fun unlock(path: String, name: String, password: String): PdfImport = add(File(path), name, password)
+
+    /** Bỏ file đang chờ nhập mật khẩu (người dùng bấm Huỷ). */
+    fun discardPending(path: String) {
+        if (_docs.value.none { it.path == path }) File(path).delete()
+    }
+
+    private fun add(f: File, name: String, password: String?): PdfImport {
+        when (val r = check(f, password)) {
+            is CheckResult.Ok -> {
+                val d = PdfDoc(System.currentTimeMillis().toString(36), name, f.absolutePath, r.pages, password = password)
+                saveDocs(listOf(d) + _docs.value)
+                return PdfImport.Ok(d)
+            }
+            is CheckResult.Password -> return PdfImport.NeedPassword(f.absolutePath, name, r.wrong)
+            is CheckResult.Bad -> {
+                f.delete()
+                return PdfImport.Failed(r.reason)
+            }
         }
-        val d = PdfDoc(System.currentTimeMillis().toString(36), name, doc.path, pageCount(f))
-        saveDocs(listOf(d) + _docs.value)
-        return PdfImport.Ok(d)
     }
 
     /** Thêm một file PDF đã nằm sẵn trong bộ nhớ app (vd bản scan). */
-    fun addLocal(file: File, name: String): PdfImport {
-        val err = check(file)
-        if (err != null) return PdfImport.Failed(err)
-        val d = PdfDoc(System.currentTimeMillis().toString(36), name, file.absolutePath, pageCount(file))
-        saveDocs(listOf(d) + _docs.value)
-        return PdfImport.Ok(d)
+    fun addLocal(file: File, name: String): PdfImport = add(file, name, null)
+
+    private sealed class CheckResult {
+        data class Ok(val pages: Int) : CheckResult()
+        data class Password(val wrong: Boolean) : CheckResult()
+        data class Bad(val reason: String) : CheckResult()
     }
 
-    /** null = mở được; khác null = lý do không mở được. */
-    private fun check(f: File): String? {
-        if (f.length() == 0L) return tr("File rỗng (0 byte). Hãy tải lại file.", "The file is empty (0 bytes). Download it again.")
+    private fun check(f: File, password: String?): CheckResult {
+        if (f.length() == 0L) return CheckResult.Bad(tr("File rỗng (0 byte). Hãy tải lại file.", "The file is empty (0 bytes). Download it again."))
         val head = runCatching { f.inputStream().use { inp -> ByteArray(1024).let { b -> String(b, 0, inp.read(b).coerceAtLeast(0), Charsets.ISO_8859_1) } } }.getOrDefault("")
         if (!head.contains("%PDF")) {
-            return if (head.startsWith("PK")) tr("Đây là file Word/Excel/PowerPoint (hoặc file nén), không phải PDF.", "This is a Word/Excel/PowerPoint (or zip) file, not a PDF.")
-            else tr("File này không phải PDF (hoặc chưa tải xong).", "This file isn't a PDF (or hasn't finished downloading).")
+            return CheckResult.Bad(
+                if (head.startsWith("PK")) tr("Đây là file Word/Excel/PowerPoint (hoặc file nén), không phải PDF.", "This is a Word/Excel/PowerPoint (or zip) file, not a PDF.")
+                else tr("File này không phải PDF (hoặc chưa tải xong).", "This file isn't a PDF (or hasn't finished downloading).")
+            )
         }
         return try {
-            ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
-                PdfRenderer(fd).use { if (it.pageCount <= 0) tr("File PDF không có trang nào.", "The PDF has no pages.") else null }
+            PdfEngine.open(f, password).use {
+                if (it.count <= 0) CheckResult.Bad(tr("File PDF không có trang nào.", "The PDF has no pages."))
+                else CheckResult.Ok(it.count)
             }
-        } catch (e: SecurityException) {
-            tr("File PDF có mật khẩu nên trình đọc của Android không mở được. Hãy bỏ mật khẩu rồi mở lại, hoặc dùng \"Mở bằng app khác\".",
-                "The PDF is password-protected, which Android's reader can't open. Remove the password, or use \"Open with another app\".")
+        } catch (e: PdfPasswordNeeded) {
+            CheckResult.Password(e.wrong)
         } catch (e: Throwable) {
-            tr("File PDF bị hỏng hoặc dùng định dạng mà trình đọc của Android không hỗ trợ.", "The PDF is damaged or uses a format Android's reader doesn't support.")
+            CheckResult.Bad(
+                tr("File PDF bị hỏng nên không đọc được. Thử \"Mở bằng app khác\" hoặc tải lại file.", "The PDF is damaged and can't be read. Try another app or download it again.") +
+                    "\n\n(${e.javaClass.simpleName}: ${e.message.orEmpty().take(120)})"
+            )
         }
     }
 
@@ -206,11 +231,9 @@ class PdfStore private constructor(context: Context) {
             instance ?: PdfStore(ctx).also { instance = it }
         }
 
-        fun pageCount(file: File): Int = try {
-            ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
-                PdfRenderer(fd).use { it.pageCount }
-            }
-        } catch (e: Exception) {
+        fun pageCount(file: File, password: String? = null): Int = try {
+            PdfEngine.open(file, password).use { it.count }
+        } catch (e: Throwable) {
             -1
         }
     }
@@ -274,24 +297,22 @@ fun exportAnnotatedPdf(ctx: Context, doc: PdfDoc, anns: List<PdfAnn>): File {
     val out = File(outDir, "${base}_ghichu.pdf")
     val pdf = PdfDocument()
     try {
-        ParcelFileDescriptor.open(File(doc.path), ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
-            PdfRenderer(fd).use { r ->
-                for (i in 0 until r.pageCount) {
-                    r.openPage(i).use { p ->
-                        val pw = p.width
-                        val ph = p.height
-                        val scale = 2
-                        val bmp = Bitmap.createBitmap(pw * scale, ph * scale, Bitmap.Config.ARGB_8888)
-                        bmp.eraseColor(Color.WHITE)
-                        p.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
-                        val page = pdf.startPage(PdfDocument.PageInfo.Builder(pw, ph, i + 1).create())
-                        val c = page.canvas
-                        c.drawBitmap(bmp, null, RectF(0f, 0f, pw.toFloat(), ph.toFloat()), Paint(Paint.FILTER_BITMAP_FLAG))
-                        bmp.recycle()
-                        drawAnnotations(c, anns.filter { it.page == i }, pw.toFloat(), ph.toFloat())
-                        pdf.finishPage(page)
-                    }
-                }
+        PdfEngine.open(File(doc.path), doc.password).use { r ->
+            for (i in 0 until r.count) {
+                val (pw0, ph0) = r.pageSize(i)
+                val pw = pw0.coerceAtLeast(1)
+                val ph = ph0.coerceAtLeast(1)
+                // Độ nét x2, nhưng không quá ~16 triệu điểm ảnh/trang để khỏi hết bộ nhớ
+                val scale = minOf(2f, kotlin.math.sqrt(16_000_000f / (pw.toFloat() * ph)))
+                val bmp = Bitmap.createBitmap((pw * scale).toInt().coerceAtLeast(1), (ph * scale).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+                bmp.eraseColor(Color.WHITE)
+                r.render(i, bmp)
+                val page = pdf.startPage(PdfDocument.PageInfo.Builder(pw, ph, i + 1).create())
+                val c = page.canvas
+                c.drawBitmap(bmp, null, RectF(0f, 0f, pw.toFloat(), ph.toFloat()), Paint(Paint.FILTER_BITMAP_FLAG))
+                bmp.recycle()
+                drawAnnotations(c, anns.filter { it.page == i }, pw.toFloat(), ph.toFloat())
+                pdf.finishPage(page)
             }
         }
         out.outputStream().use { pdf.writeTo(it) }
