@@ -1,8 +1,6 @@
 package vn.nhacnho.ui
 
 import android.graphics.Bitmap
-import android.graphics.pdf.PdfRenderer
-import android.os.ParcelFileDescriptor
 import android.util.LruCache
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -108,6 +106,9 @@ import vn.nhacnho.Media
 import vn.nhacnho.PdfAnn
 import vn.nhacnho.PdfDoc
 import vn.nhacnho.PdfImport
+import vn.nhacnho.PdfPasswordNeeded
+import vn.nhacnho.PdfEngine
+import vn.nhacnho.PdfSource
 import vn.nhacnho.IncomingShare
 import vn.nhacnho.tr
 import android.net.Uri
@@ -132,16 +133,22 @@ fun PdfScreen() {
     var deleting by remember { mutableStateOf<PdfDoc?>(null) }
 
     var error by remember { mutableStateOf<String?>(null) }
+    var askPassword by remember { mutableStateOf<PdfImport.NeedPassword?>(null) }
+
+    fun handle(r: PdfImport) {
+        when (r) {
+            is PdfImport.Ok -> openId = r.doc.id
+            is PdfImport.Failed -> error = r.reason
+            is PdfImport.NeedPassword -> askPassword = r
+        }
+    }
 
     fun importUri(uri: Uri) {
         importing = true
         scope.launch {
             val r = withContext(Dispatchers.IO) { store.import(uri) }
             importing = false
-            when (r) {
-                is PdfImport.Ok -> openId = r.doc.id
-                is PdfImport.Failed -> error = r.reason
-            }
+            handle(r)
         }
     }
 
@@ -158,12 +165,7 @@ fun PdfScreen() {
     }
 
     // Scan tài liệu (Google ML Kit) → lưu thành PDF trong mục này
-    val scanner = rememberDocScanner { r ->
-        when (r) {
-            is PdfImport.Ok -> openId = r.doc.id
-            is PdfImport.Failed -> error = r.reason
-        }
-    }
+    val scanner = rememberDocScanner { r -> handle(r) }
     val wantScan by IncomingShare.startScan.collectAsState()
     LaunchedEffect(wantScan) {
         if (wantScan) { IncomingShare.startScan.value = false; scanner() }
@@ -175,6 +177,44 @@ fun PdfScreen() {
             title = { Text(tr("Không mở được PDF", "Couldn't open the PDF")) },
             text = { Text(msg) },
             confirmButton = { TextButton(onClick = { error = null }) { Text("OK") } },
+        )
+    }
+
+    askPassword?.let { req ->
+        var pw by remember(req) { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text(tr("PDF có mật khẩu", "Password-protected PDF")) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        if (req.wrong) tr("Mật khẩu chưa đúng, nhập lại nhé.", "Wrong password, try again.")
+                        else tr("Nhập mật khẩu để mở \"${req.name}\".", "Enter the password to open \"${req.name}\"."),
+                    )
+                    OutlinedTextField(
+                        pw, { pw = it }, singleLine = true,
+                        label = { Text(tr("Mật khẩu", "Password")) },
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    askPassword = null
+                    importing = true
+                    scope.launch {
+                        val r = withContext(Dispatchers.IO) { store.unlock(req.path, req.name, pw) }
+                        importing = false
+                        handle(r)
+                    }
+                }, enabled = pw.isNotEmpty()) { Text(tr("Mở", "Open")) }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    askPassword = null
+                    scope.launch(Dispatchers.IO) { store.discardPending(req.path) }
+                }) { Text(tr("Huỷ", "Cancel")) }
+            },
         )
     }
 
@@ -292,18 +332,22 @@ private fun PdfReader(doc: PdfDoc, onClose: () -> Unit) {
     val pages by produceState<PdfPages?>(null, doc.path) {
         val r = withContext(Dispatchers.IO) {
             try {
-                PdfPages(File(doc.path)) to null
-            } catch (e: SecurityException) {
-                null to tr("File PDF có mật khẩu nên không mở được trong app.", "The PDF is password-protected and can't be opened in the app.")
+                PdfPages(File(doc.path), doc.password) to null
+            } catch (e: PdfPasswordNeeded) {
+                null to tr("File PDF có mật khẩu. Hãy xoá mục này rồi mở lại file để nhập mật khẩu.", "The PDF is password-protected. Remove it and open the file again to enter the password.")
             } catch (e: Throwable) {
                 null to if (!File(doc.path).exists()) tr("Bản sao của file trong app đã bị mất. Hãy xoá mục này và mở lại file gốc.", "The app's copy of this file is missing. Remove it and open the original again.")
-                else tr("File PDF bị hỏng hoặc định dạng không được hỗ trợ.", "The PDF is damaged or its format isn't supported.")
+                else tr("File PDF bị hỏng hoặc định dạng không được hỗ trợ.", "The PDF is damaged or its format isn't supported.") +
+                    "\n\n(${e.javaClass.simpleName}: ${e.message.orEmpty().take(120)})"
             }
         }
         value = r.first
         failed = r.second
+        // Đóng file khi rời trình đọc. (Trước đây onDispose đọc lại biến `pages` nên đóng nhầm
+        // chính file vừa mở xong → mọi trang trắng / quay mãi, đó là lỗi "không đọc được PDF".)
+        val opened = r.first
+        if (opened != null) awaitDispose { opened.close() }
     }
-    DisposableEffect(pages) { onDispose { pages?.close() } }
 
     val anns = remember(doc.id) { mutableStateListOf<PdfAnn>().apply { addAll(store.annotations(doc.id)) } }
     val undo = remember(doc.id) { mutableStateListOf<List<PdfAnn>>() }
@@ -807,16 +851,15 @@ private fun simplify(pts: List<Float>): List<Float> {
     return out
 }
 
-/** Mở PDF bằng PdfRenderer có sẵn trong Android (miễn phí, không cần thư viện ngoài). */
-private class PdfPages(file: File) : Closeable {
+/** Trang PDF cho trình đọc: mở qua [PdfEngine] (PDFium kèm app, dự phòng PdfRenderer của Android). */
+private class PdfPages(file: File, password: String?) : Closeable {
     private val lock = Any()
-    private val fd = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
-    private val renderer = PdfRenderer(fd)
+    private val src: PdfSource = PdfEngine.open(file, password)
     private var closed = false
-    val count = renderer.pageCount
+    val count = src.count
     // Một trang lỗi không làm hỏng cả file: trang nào không đọc được kích thước thì coi như khổ A4
     private val aspects = FloatArray(count) { i ->
-        runCatching { renderer.openPage(i).use { if (it.width > 0) it.height.toFloat() / it.width else 1.414f } }.getOrDefault(1.414f)
+        runCatching { src.pageSize(i).let { (w, h) -> if (w > 0 && h > 0) h.toFloat() / w else 1.414f } }.getOrDefault(1.414f)
     }
     private val cache = object : LruCache<String, Bitmap>((Runtime.getRuntime().maxMemory() / 6).toInt()) {
         override fun sizeOf(key: String, value: Bitmap) = value.byteCount
@@ -832,20 +875,18 @@ private class PdfPages(file: File) : Closeable {
             if (closed) return@withContext null
             cache.get(key)?.let { return@withContext it.asImageBitmap() }
             try {
-                renderer.openPage(i).use { p ->
-                    // Trang rất dài/hẹp: giới hạn kích thước ảnh để không hết bộ nhớ (văng app)
-                    var bw = w
-                    var h = (bw * p.height.toFloat() / p.width.coerceAtLeast(1)).roundToInt().coerceAtLeast(1)
-                    if (h > 4096) {
-                        bw = (bw * 4096f / h).roundToInt().coerceAtLeast(50)
-                        h = 4096
-                    }
-                    val bmp = Bitmap.createBitmap(bw, h, Bitmap.Config.ARGB_8888)
-                    bmp.eraseColor(android.graphics.Color.WHITE)
-                    p.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                    cache.put(key, bmp)
-                    bmp.asImageBitmap()
+                // Trang rất dài/hẹp: giới hạn kích thước ảnh để không hết bộ nhớ (văng app)
+                var bw = w
+                var h = (bw * aspect(i)).roundToInt().coerceAtLeast(1)
+                if (h > 4096) {
+                    bw = (bw * 4096f / h).roundToInt().coerceAtLeast(50)
+                    h = 4096
                 }
+                val bmp = Bitmap.createBitmap(bw, h, Bitmap.Config.ARGB_8888)
+                bmp.eraseColor(android.graphics.Color.WHITE)
+                src.render(i, bmp)
+                cache.put(key, bmp)
+                bmp.asImageBitmap()
             } catch (e: Throwable) {
                 null
             }
@@ -857,8 +898,7 @@ private class PdfPages(file: File) : Closeable {
             if (closed) return
             closed = true
             cache.evictAll()
-            runCatching { renderer.close() }
-            runCatching { fd.close() }
+            src.close()
         }
     }
 }
