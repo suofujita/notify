@@ -649,10 +649,11 @@ private fun PdfPageView(
     onTapPoint: (Float, Float) -> Unit,
 ) {
     val aspect = pages.aspect(index)
-    var pageFailed by remember(index, widthPx) { mutableStateOf(false) }
+    var pageFailed by remember(index, widthPx) { mutableStateOf<String?>(null) }
     val bmp by produceState<ImageBitmap?>(null, index, widthPx) {
-        value = pages.render(index, widthPx)
-        if (value == null) pageFailed = true
+        val r = pages.render(index, widthPx)
+        value = r.getOrNull()
+        if (r.isFailure) pageFailed = r.exceptionOrNull()?.let { "${it.javaClass.simpleName}: ${it.message.orEmpty().take(160)}" } ?: "?"
     }
     val current = remember { mutableStateListOf<Float>() }
     val density = LocalDensity.current
@@ -718,12 +719,12 @@ private fun PdfPageView(
         val b = bmp
         if (b != null) {
             Image(b, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
-        } else if (pageFailed) {
-            Text(
-                tr("⚠️ Không hiển thị được trang ${index + 1}", "⚠️ Couldn't render page ${index + 1}"),
-                Modifier.align(Alignment.Center).padding(16.dp),
-                color = Color.Gray,
-            )
+        } else if (pageFailed != null) {
+            Column(Modifier.align(Alignment.Center).padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(tr("⚠️ Không hiển thị được trang ${index + 1}", "⚠️ Couldn't render page ${index + 1}"), color = Color.Gray)
+                // Chi tiết lỗi kỹ thuật: chụp màn hình gửi lại để biết nguyên nhân
+                Text(pageFailed.orEmpty(), color = Color.Gray, fontSize = 11.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            }
         } else {
             CircularProgressIndicator(Modifier.align(Alignment.Center).size(32.dp))
         }
@@ -868,28 +869,38 @@ private class PdfPages(file: File, password: String?) : Closeable {
     /** Cao / rộng của trang. */
     fun aspect(i: Int): Float = aspects.getOrElse(i) { 1.414f }
 
-    suspend fun render(i: Int, widthPx: Int): ImageBitmap? = withContext(Dispatchers.IO) {
+    /** Vẽ trang [i] rộng [widthPx]; thất bại thì trả lỗi để hiện ra cho dễ biết nguyên nhân. */
+    suspend fun render(i: Int, widthPx: Int): Result<ImageBitmap> = withContext(Dispatchers.IO) {
         val w = widthPx.coerceIn(200, 1600)
         val key = "$i:$w"
         synchronized(lock) {
-            if (closed) return@withContext null
-            cache.get(key)?.let { return@withContext it.asImageBitmap() }
-            try {
-                // Trang rất dài/hẹp: giới hạn kích thước ảnh để không hết bộ nhớ (văng app)
-                var bw = w
-                var h = (bw * aspect(i)).roundToInt().coerceAtLeast(1)
-                if (h > 4096) {
-                    bw = (bw * 4096f / h).roundToInt().coerceAtLeast(50)
-                    h = 4096
+            if (closed) return@withContext Result.failure(IllegalStateException("document closed"))
+            cache.get(key)?.let { return@withContext Result.success(it.asImageBitmap()) }
+            var lastError: Throwable? = null
+            // Thiếu bộ nhớ thì thử lại với ảnh nhỏ hơn
+            for (scale in listOf(1f, 0.6f, 0.35f)) {
+                try {
+                    // Trang rất dài/hẹp: giới hạn kích thước ảnh để không hết bộ nhớ (văng app)
+                    var bw = (w * scale).roundToInt().coerceAtLeast(100)
+                    var h = (bw * aspect(i)).roundToInt().coerceAtLeast(1)
+                    if (h > 4096) {
+                        bw = (bw * 4096f / h).roundToInt().coerceAtLeast(50)
+                        h = 4096
+                    }
+                    val bmp = Bitmap.createBitmap(bw, h, Bitmap.Config.ARGB_8888)
+                    src.render(i, bmp)
+                    cache.put(key, bmp)
+                    return@withContext Result.success(bmp.asImageBitmap())
+                } catch (e: OutOfMemoryError) {
+                    lastError = e
+                    cache.evictAll()
+                } catch (e: Throwable) {
+                    lastError = e
+                    break
                 }
-                val bmp = Bitmap.createBitmap(bw, h, Bitmap.Config.ARGB_8888)
-                bmp.eraseColor(android.graphics.Color.WHITE)
-                src.render(i, bmp)
-                cache.put(key, bmp)
-                bmp.asImageBitmap()
-            } catch (e: Throwable) {
-                null
             }
+            android.util.Log.w("PdfReader", "render page $i failed", lastError)
+            Result.failure(lastError ?: IllegalStateException("render"))
         }
     }
 
