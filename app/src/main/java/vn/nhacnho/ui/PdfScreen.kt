@@ -108,7 +108,11 @@ import vn.nhacnho.PdfDoc
 import vn.nhacnho.PdfImport
 import vn.nhacnho.PdfPasswordNeeded
 import vn.nhacnho.PdfEngine
+import vn.nhacnho.PdfOutlineItem
 import vn.nhacnho.PdfSource
+import vn.nhacnho.copyPdfTo
+import vn.nhacnho.pdfFileName
+import vn.nhacnho.savePdfToDownloads
 import vn.nhacnho.IncomingShare
 import vn.nhacnho.tr
 import android.net.Uri
@@ -223,6 +227,8 @@ fun PdfScreen() {
         return
     }
 
+    val download = rememberPdfDownloader()
+
     Box(Modifier.fillMaxSize()) {
         if (docs.isEmpty()) {
             Text(
@@ -254,6 +260,7 @@ fun PdfScreen() {
                             Box {
                                 IconButton(onClick = { menuFor = d }) { Icon(Icons.Default.MoreVert, "Tuỳ chọn") }
                                 DropdownMenu(expanded = menuFor?.id == d.id, onDismissRequest = { menuFor = null }) {
+                                    DropdownMenuItem(text = { Text(tr("Tải về máy", "Download")) }, onClick = { menuFor = null; download(d) })
                                     DropdownMenuItem(text = { Text("Đổi tên") }, onClick = { menuFor = null; renaming = d })
                                     DropdownMenuItem(text = { Text("Xoá khỏi app") }, onClick = { menuFor = null; deleting = d })
                                 }
@@ -349,6 +356,34 @@ private fun PdfReader(doc: PdfDoc, onClose: () -> Unit) {
         if (opened != null) awaitDispose { opened.close() }
     }
 
+    val list = rememberLazyListState(initialFirstVisibleItemIndex = doc.topPage.coerceIn(0, (doc.pages - 1).coerceAtLeast(0)))
+    // Trang đang xem = trang nằm ngay dưới mép trên màn hình một chút; cuộn hết file thì là trang cuối
+    val curPage by remember(doc.id) {
+        derivedStateOf {
+            val info = list.layoutInfo
+            val line = info.viewportStartOffset + (info.viewportEndOffset - info.viewportStartOffset) / 4
+            when {
+                info.visibleItemsInfo.isEmpty() -> list.firstVisibleItemIndex
+                !list.canScrollForward -> info.totalItemsCount - 1
+                else -> info.visibleItemsInfo.firstOrNull { it.offset + it.size > line }?.index ?: list.firstVisibleItemIndex
+            }
+        }
+    }
+    // Chỉ lưu sau khi đã cuộn về chỗ cũ, để không ghi đè vị trí cũ bằng vị trí tạm lúc mới mở
+    var restored by remember(doc.id) { mutableStateOf(false) }
+    fun savePos() {
+        if (!restored) return
+        val top = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == list.firstVisibleItemIndex } ?: return
+        store.touch(doc.id, curPage, top.index, (list.firstVisibleItemScrollOffset.toFloat() / top.size.coerceAtLeast(1)).coerceIn(0f, 1f))
+    }
+    // Nhớ chỗ đang đọc: khi dừng cuộn, mỗi lần sửa ghi chú, và khi rời trình đọc
+    LaunchedEffect(doc.id, restored) {
+        if (restored) {
+            snapshotFlow { list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset }.collectLatest { delay(700); savePos() }
+        }
+    }
+    DisposableEffect(doc.id) { onDispose { savePos() } }
+
     val anns = remember(doc.id) { mutableStateListOf<PdfAnn>().apply { addAll(store.annotations(doc.id)) } }
     val undo = remember(doc.id) { mutableStateListOf<List<PdfAnn>>() }
     fun commit(list: List<PdfAnn>) {
@@ -357,6 +392,7 @@ private fun PdfReader(doc: PdfDoc, onClose: () -> Unit) {
         anns.clear()
         anns.addAll(list)
         store.saveAnnotations(doc.id, list)
+        savePos()
     }
 
     var tool by rememberSaveable { mutableStateOf(Tool.SCROLL) }
@@ -372,13 +408,12 @@ private fun PdfReader(doc: PdfDoc, onClose: () -> Unit) {
     var jump by remember { mutableStateOf(false) }
     var exporting by remember { mutableStateOf(false) }
 
-    val list = rememberLazyListState(initialFirstVisibleItemIndex = doc.lastPage.coerceIn(0, (doc.pages - 1).coerceAtLeast(0)))
-    val curPage by remember { derivedStateOf { list.firstVisibleItemIndex } }
-    // Nhớ trang đang đọc
-    LaunchedEffect(doc.id) {
-        snapshotFlow { list.firstVisibleItemIndex }.collectLatest { delay(1500); store.touch(doc.id, it) }
+    var showOutline by remember { mutableStateOf(false) }
+    // Mục lục (bookmark) có sẵn trong file; null = đang đọc
+    val outline by produceState<List<PdfOutlineItem>?>(null, pages) {
+        value = pages?.let { p -> withContext(Dispatchers.IO) { p.outline() } }
     }
-    DisposableEffect(doc.id) { onDispose { store.touch(doc.id, list.firstVisibleItemIndex) } }
+    val download = rememberPdfDownloader()
 
     Column(Modifier.fillMaxSize()) {
         // Thanh trên: quay lại, tên file, trang, phóng to, menu
@@ -392,6 +427,8 @@ private fun PdfReader(doc: PdfDoc, onClose: () -> Unit) {
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "Thêm") }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(text = { Text(tr("Mục lục", "Contents")) }, onClick = { menu = false; showOutline = true })
+                    DropdownMenuItem(text = { Text(tr("Tải PDF về máy", "Download PDF")) }, onClick = { menu = false; download(doc) })
                     DropdownMenuItem(text = { Text("Danh sách ghi chú") }, onClick = { menu = false; showList = true })
                     DropdownMenuItem(
                         text = { Text("Xuất / gửi PDF kèm ghi chú") },
@@ -420,6 +457,7 @@ private fun PdfReader(doc: PdfDoc, onClose: () -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            FilterChip(selected = false, onClick = { showOutline = true }, label = { Text(tr("📑 Mục lục", "📑 Contents")) })
             Tool.entries.forEach { t ->
                 FilterChip(selected = tool == t, onClick = { tool = t }, label = { Text("${t.icon} ${t.label}") })
             }
@@ -428,6 +466,7 @@ private fun PdfReader(doc: PdfDoc, onClose: () -> Unit) {
                 onClick = {
                     val prev = undo.removeAt(undo.lastIndex)
                     anns.clear(); anns.addAll(prev); store.saveAnnotations(doc.id, prev)
+                    savePos()
                 },
             ) { Text("↶ Hoàn tác") }
         }
@@ -466,6 +505,14 @@ private fun PdfReader(doc: PdfDoc, onClose: () -> Unit) {
             val density = LocalDensity.current
             val pageW = maxWidth * zoom
             val pageWpx = with(density) { pageW.roundToPx() }
+            // Mở lại đúng chỗ đang đọc dở, kể cả giữa trang
+            LaunchedEffect(p) {
+                if (!restored) {
+                    val top = doc.topPage.coerceIn(0, (p.count - 1).coerceAtLeast(0))
+                    list.scrollToItem(top, (doc.topFrac * pageWpx * p.aspect(top)).roundToInt())
+                    restored = true
+                }
+            }
             Box(Modifier.fillMaxSize().horizontalScroll(rememberScrollState())) {
                 LazyColumn(
                     state = list,
@@ -516,6 +563,15 @@ private fun PdfReader(doc: PdfDoc, onClose: () -> Unit) {
                 commit(if (anns.any { it.id == upd.id }) anns.map { if (it.id == upd.id) upd else it } else anns + upd)
             },
             onDelete = { editingText = null; commit(anns.filter { it.id != a.id }) },
+        )
+    }
+
+    if (showOutline) {
+        OutlineDialog(
+            items = if (failed != null) emptyList() else outline,
+            curPage = curPage,
+            onDismiss = { showOutline = false },
+            onPick = { page -> showOutline = false; scope.launch { list.scrollToItem(page) } },
         )
     }
 
@@ -590,6 +646,178 @@ private fun PdfReader(doc: PdfDoc, onClose: () -> Unit) {
             },
         )
     }
+}
+
+/** Mục lục của file: bấm vào chương / mục để nhảy đến trang, bấm ▸ để mở các mục con. */
+@Composable
+private fun OutlineDialog(items: List<PdfOutlineItem>?, curPage: Int, onDismiss: () -> Unit, onPick: (Int) -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(tr("Mục lục", "Contents")) },
+        text = {
+            when {
+                items == null -> CircularProgressIndicator(Modifier.size(32.dp))
+                items.isEmpty() -> Text(
+                    tr(
+                        "File này không có sẵn mục lục (bookmark), thường gặp ở bản scan. Bạn có thể bấm vào số trang ở góc trên để nhảy đến trang cần đọc.",
+                        "This file has no built-in contents (bookmarks), which is common for scans. Tap the page number at the top to jump to a page.",
+                    ),
+                )
+                else -> OutlineList(items, curPage, onPick)
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(tr("Đóng", "Close")) } },
+    )
+}
+
+@Composable
+private fun OutlineList(items: List<PdfOutlineItem>, curPage: Int, onPick: (Int) -> Unit) {
+    val current = remember(items) { currentOutlineIndex(items, curPage) }
+    // Mục lục ngắn thì mở hết; dài thì chỉ mở nhánh đang đọc
+    val open = remember(items) {
+        mutableStateListOf<Boolean>().apply {
+            val single = items.count { it.level == 0 } == 1
+            addAll(items.map { items.size <= 40 || (single && it.level == 0) })
+            var level = items.getOrNull(current)?.level ?: 0
+            for (i in current - 1 downTo 0) {
+                if (items[i].level < level) { this[i] = true; level = items[i].level }
+            }
+        }
+    }
+    val rows by remember(items) { derivedStateOf { visibleOutline(items, open) } }
+    val state = rememberLazyListState(initialFirstVisibleItemIndex = (rows.indexOf(current) - 2).coerceAtLeast(0))
+    LazyColumn(Modifier.heightIn(max = 480.dp), state = state) {
+        items(rows, key = { it }) { i ->
+            val it = items[i]
+            val hasChild = i + 1 < items.size && items[i + 1].level > it.level
+            Row(
+                Modifier.fillMaxWidth()
+                    .background(if (i == current) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent, RoundedCornerShape(8.dp))
+                    .clickable(enabled = it.page >= 0) { onPick(it.page) }
+                    .padding(start = (it.level.coerceAtMost(5) * 14).dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier.size(40.dp).let { m -> if (hasChild) m.clickable { open[i] = !open[i] } else m },
+                    contentAlignment = Alignment.Center,
+                ) { if (hasChild) Text(if (open[i]) "▾" else "▸", fontSize = 18.sp) }
+                Text(
+                    it.title,
+                    Modifier.weight(1f).padding(vertical = 10.dp),
+                    style = if (it.level == 0) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodyMedium,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (it.page >= 0) {
+                    Text(
+                        "${it.page + 1}",
+                        Modifier.padding(horizontal = 8.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Mục đang đọc: mục có trang gần nhất không vượt quá trang hiện tại (-1 nếu chưa tới mục nào). */
+internal fun currentOutlineIndex(items: List<PdfOutlineItem>, curPage: Int): Int {
+    val page = items.filter { it.page in 0..curPage }.maxOfOrNull { it.page } ?: return -1
+    return items.indexOfLast { it.page == page }
+}
+
+/** Vị trí các dòng đang hiện, bỏ các mục con của nhánh đang thu gọn. */
+internal fun visibleOutline(items: List<PdfOutlineItem>, open: List<Boolean>): List<Int> = buildList {
+    var hideBelow = Int.MAX_VALUE
+    items.forEachIndexed { i, it ->
+        if (it.level > hideBelow) return@forEachIndexed
+        add(i)
+        hideBelow = if (open[i]) Int.MAX_VALUE else it.level
+    }
+}
+
+/**
+ * Tải PDF về máy (thư mục Tải xuống). File có ghi chú thì hỏi muốn bản kèm ghi chú hay file gốc.
+ * Android 9 trở xuống: mở hộp chọn nơi lưu của hệ thống để không phải xin quyền bộ nhớ.
+ */
+@Composable
+private fun rememberPdfDownloader(): (PdfDoc) -> Unit {
+    val ctx = LocalContext.current
+    val store = remember { PdfStore.get(ctx) }
+    val scope = rememberCoroutineScope()
+    var asking by remember { mutableStateOf<PdfDoc?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var pending by rememberSaveable { mutableStateOf<String?>(null) }
+
+    fun report(ok: Boolean, where: String) = Toast.makeText(
+        ctx, if (ok) where else tr("Không lưu được PDF", "Couldn't save the PDF"), Toast.LENGTH_LONG,
+    ).show()
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
+        val src = pending
+        pending = null
+        if (uri != null && src != null) {
+            scope.launch {
+                val ok = withContext(Dispatchers.IO) { runCatching { copyPdfTo(ctx, File(src), uri) }.isSuccess }
+                report(ok, tr("Đã lưu PDF", "PDF saved"))
+            }
+        }
+    }
+
+    fun save(d: PdfDoc, withNotes: Boolean) {
+        if (busy) return
+        busy = true
+        scope.launch {
+            val name = pdfFileName(d.name, if (withNotes) "_ghichu" else "")
+            val src = withContext(Dispatchers.IO) {
+                runCatching { if (withNotes) exportAnnotatedPdf(ctx, d, store.annotations(d.id)) else File(d.path) }.getOrNull()
+            }
+            when {
+                src == null || !src.exists() -> report(false, "")
+                android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q -> {
+                    val ok = withContext(Dispatchers.IO) { runCatching { savePdfToDownloads(ctx, src, name) }.isSuccess }
+                    report(ok, tr("Đã lưu vào thư mục Tải xuống (Download): $name", "Saved to Downloads: $name"))
+                }
+                else -> {
+                    pending = src.absolutePath
+                    runCatching { picker.launch(name) }.onFailure { pending = null; report(false, "") }
+                }
+            }
+            busy = false
+        }
+    }
+
+    asking?.let { d ->
+        AlertDialog(
+            onDismissRequest = { asking = null },
+            title = { Text(tr("Tải PDF về máy", "Download PDF")) },
+            text = {
+                Text(
+                    tr(
+                        "Kèm ghi chú: có mọi nét vẽ, tô sáng, ghi chú; các trang được lưu thành ảnh nên không còn mục lục và không chọn được chữ.\n\nFile gốc: giữ nguyên như lúc mở, không có ghi chú.",
+                        "With notes: includes all drawings, highlights and notes; pages become images, so contents and text selection are lost.\n\nOriginal: the file as you opened it, without notes.",
+                    ),
+                )
+            },
+            confirmButton = { TextButton(onClick = { asking = null; save(d, true) }) { Text(tr("Kèm ghi chú", "With notes")) } },
+            dismissButton = { TextButton(onClick = { asking = null; save(d, false) }) { Text(tr("File gốc", "Original")) } },
+        )
+    }
+    if (busy) {
+        AlertDialog(
+            onDismissRequest = {},
+            confirmButton = {},
+            text = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.size(24.dp))
+                    Spacer(Modifier.width(16.dp))
+                    Text(tr("Đang lưu PDF…", "Saving PDF…"))
+                }
+            },
+        )
+    }
+    return { d -> if (store.annotationCount(d.id) > 0) asking = d else save(d, false) }
 }
 
 @Composable
@@ -868,6 +1096,14 @@ private class PdfPages(file: File, password: String?) : Closeable {
 
     /** Cao / rộng của trang. */
     fun aspect(i: Int): Float = aspects.getOrElse(i) { 1.414f }
+
+    /** Mục lục có sẵn trong file; lỗi thì coi như không có. */
+    fun outline(): List<PdfOutlineItem> = synchronized(lock) {
+        if (closed) emptyList()
+        else runCatching { src.outline() }
+            .onFailure { android.util.Log.w("PdfReader", "outline failed", it) }
+            .getOrDefault(emptyList())
+    }
 
     /** Vẽ trang [i] rộng [widthPx]; thất bại thì trả lỗi để hiện ra cho dễ biết nguyên nhân. */
     suspend fun render(i: Int, widthPx: Int): Result<ImageBitmap> = withContext(Dispatchers.IO) {

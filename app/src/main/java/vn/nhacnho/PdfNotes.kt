@@ -28,10 +28,14 @@ data class PdfDoc(
     val openedAt: Long = System.currentTimeMillis(),
     /** Mật khẩu mở file (nếu PDF có đặt mật khẩu), chỉ lưu trong máy. */
     val password: String? = null,
+    /** Vị trí cuộn chính xác: trang nằm trên cùng màn hình và phần (0..1) của trang đó đã cuộn qua. */
+    val topPage: Int = lastPage,
+    val topFrac: Float = 0f,
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("id", id).put("name", name).put("path", path).put("pages", pages)
         .put("lastPage", lastPage).put("openedAt", openedAt)
+        .put("topPage", topPage).put("topFrac", topFrac.toDouble())
         .apply { if (password != null) put("pw", password) }
 
     companion object {
@@ -39,6 +43,7 @@ data class PdfDoc(
             o.getString("id"), o.optString("name", "PDF"), o.getString("path"),
             o.optInt("pages", 0), o.optInt("lastPage", 0), o.optLong("openedAt", 0),
             if (o.has("pw")) o.optString("pw") else null,
+            o.optInt("topPage", o.optInt("lastPage", 0)), o.optDouble("topFrac", 0.0).toFloat(),
         )
     }
 }
@@ -139,6 +144,11 @@ class PdfStore private constructor(context: Context) {
                 "Couldn't read the file. If it's on Drive / Zalo / Messenger, download it to the phone first.",
             ))
         val f = File(doc.path)
+        // Mở lại đúng file đã có (vd bấm lại file trong Zalo): dùng bản cũ để giữ ghi chú và trang đang đọc
+        _docs.value.firstOrNull { sameContent(File(it.path), f) }?.let { old ->
+            f.delete()
+            return PdfImport.Ok(old)
+        }
         val name = (nameHint ?: doc.name).let { if (it.endsWith(".pdf", true)) it else "$it.pdf" }
         return add(f, name, null)
     }
@@ -199,8 +209,11 @@ class PdfStore private constructor(context: Context) {
         }
     }
 
-    fun touch(id: String, lastPage: Int) {
-        saveDocs(_docs.value.map { if (it.id == id) it.copy(lastPage = lastPage, openedAt = System.currentTimeMillis()) else it })
+    /** Nhớ chỗ đang đọc: [page] = trang đang xem, [topPage] + [topFrac] = vị trí cuộn. */
+    fun touch(id: String, page: Int, topPage: Int, topFrac: Float) {
+        saveDocs(_docs.value.map {
+            if (it.id == id) it.copy(lastPage = page, topPage = topPage, topFrac = topFrac, openedAt = System.currentTimeMillis()) else it
+        })
     }
 
     fun rename(id: String, name: String) {
@@ -237,6 +250,54 @@ class PdfStore private constructor(context: Context) {
             -1
         }
     }
+}
+
+private fun sameContent(a: File, b: File): Boolean {
+    if (!a.exists() || a.length() != b.length()) return false
+    return runCatching {
+        a.inputStream().buffered().use { x ->
+            b.inputStream().buffered().use { y ->
+                while (true) {
+                    val c = x.read()
+                    if (c != y.read()) return false
+                    if (c < 0) break
+                }
+                true
+            }
+        }
+    }.getOrDefault(false)
+}
+
+/** Tên file an toàn để lưu ra máy, luôn có đuôi .pdf. */
+fun pdfFileName(name: String, suffix: String = ""): String {
+    val base = (if (name.endsWith(".pdf", true)) name.dropLast(4) else name).replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_").trim()
+    return base.take(100).ifEmpty { "PDF" } + suffix + ".pdf"
+}
+
+/** Lưu [src] vào thư mục Tải xuống (Download) của máy, không cần xin quyền. Ném lỗi nếu không ghi được. */
+@androidx.annotation.RequiresApi(android.os.Build.VERSION_CODES.Q)
+fun savePdfToDownloads(ctx: Context, src: File, name: String) {
+    val cr = ctx.contentResolver
+    val values = android.content.ContentValues().apply {
+        put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name)
+        put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "application/pdf")
+        put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS)
+        put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1)
+    }
+    val uri = cr.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: error("insert")
+    try {
+        copyPdfTo(ctx, src, uri)
+        values.clear()
+        values.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0)
+        cr.update(uri, values, null, null)
+    } catch (t: Throwable) {
+        runCatching { cr.delete(uri, null, null) }
+        throw t
+    }
+}
+
+fun copyPdfTo(ctx: Context, src: File, uri: Uri) {
+    ctx.contentResolver.openOutputStream(uri)?.use { os -> src.inputStream().use { it.copyTo(os) } } ?: error("open")
 }
 
 /** Vẽ chú thích lên Canvas Android (dùng khi xuất PDF). [w], [h] = kích thước trang theo pixel của canvas. */
