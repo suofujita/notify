@@ -94,6 +94,10 @@ import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import vn.nhacnho.LinkHistory
 import vn.nhacnho.Media
 import vn.nhacnho.QrCode
 import vn.nhacnho.QrStore
@@ -109,8 +113,9 @@ private fun defaultGroups() = listOf(tr("Sinh viên", "Student"), tr("Ngân hàn
 fun QrScreen() {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    LaunchedEffect(Unit) { QrStore.load(ctx) }
+    LaunchedEffect(Unit) { QrStore.load(ctx); LinkHistory.load(ctx) }
     val codes by QrStore.codes.collectAsState()
+    val visits by LinkHistory.visits.collectAsState()
 
     var filter by rememberSaveable { mutableStateOf<String?>(null) }
     var addMenu by remember { mutableStateOf(false) }
@@ -121,8 +126,10 @@ fun QrScreen() {
     var menuFor by remember { mutableStateOf<Long?>(null) }
     var deleting by remember { mutableStateOf<QrCode?>(null) }
     var cameraFile by rememberSaveable { mutableStateOf<String?>(null) }
-    var tab by rememberSaveable { mutableIntStateOf(0) } // 0 = Mã QR, 1 = Đường dẫn
+    var tab by rememberSaveable { mutableIntStateOf(0) } // 0 = Mã QR, 1 = Đường dẫn, 2 = Lịch sử link
     var linkDraft by remember { mutableStateOf<QrCode?>(null) }
+    var scannedUrl by rememberSaveable { mutableStateOf<String?>(null) }
+    var scanPhoto by rememberSaveable { mutableStateOf(false) } // ảnh đang chụp là để quét mở link, không phải để lưu mã
 
     // Link chia sẻ từ app khác (Chrome, Facebook...) → tab Đường dẫn, mở sẵn hộp lưu
     val incomingLink by IncomingShare.link.collectAsState()
@@ -160,14 +167,81 @@ fun QrScreen() {
         }
     }
 
+    /** Nội dung vừa quét: link → lưu lịch sử + hỏi mở; mã khác (chuyển khoản, chữ...) → mở hộp lưu mã. */
+    fun onScanned(content: String) {
+        val url = if (QrStore.isBankQr(content)) null else QrStore.scannedUrl(content)
+        if (url != null) {
+            LinkHistory.scanned(ctx, url)
+            scannedUrl = url
+        } else {
+            Toast.makeText(ctx, tr("Mã này không phải link, bạn có thể lưu lại", "This code isn't a link, you can save it"), Toast.LENGTH_LONG).show()
+            tab = 0
+            draft = newDraft(path = "", content = content)
+        }
+    }
+
+    /** Đọc mã trong ảnh để mở link, không giữ lại ảnh. */
+    fun scanImage(uri: Uri, cleanup: File? = null) {
+        busy = true
+        scope.launch {
+            val content = withContext(Dispatchers.IO) {
+                val path = Media.importImage(ctx, uri)
+                cleanup?.delete()
+                path?.let { p -> Media.decodeSampled(p, 2000)?.let { QrStore.decode(it) }.also { File(p).delete() } }
+            }
+            busy = false
+            if (content == null) {
+                Toast.makeText(ctx, tr("Không thấy mã QR trong ảnh này", "No QR code found in this image"), Toast.LENGTH_LONG).show()
+            } else {
+                onScanned(content)
+            }
+        }
+    }
+
+    val scanPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) scanImage(uri)
+    }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) importImage(uri)
     }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
         val f = cameraFile?.let { File(it) }
         cameraFile = null
-        if (ok && f != null && f.length() > 0) importImage(Uri.fromFile(f), cleanup = f)
-        else f?.delete()
+        val forScan = scanPhoto
+        scanPhoto = false
+        if (ok && f != null && f.length() > 0) {
+            if (forScan) scanImage(Uri.fromFile(f), cleanup = f) else importImage(Uri.fromFile(f), cleanup = f)
+        } else {
+            f?.delete()
+        }
+    }
+
+    fun takePhoto(forScan: Boolean) {
+        val f = File(File(ctx.filesDir, "images").apply { mkdirs() }, "qr_cam_${System.currentTimeMillis()}.jpg")
+        cameraFile = f.absolutePath
+        scanPhoto = forScan
+        try {
+            camera.launch(FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", f))
+        } catch (e: Exception) {
+            cameraFile = null
+            scanPhoto = false
+            Toast.makeText(ctx, tr("Không mở được camera", "Couldn't open the camera"), Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    /** Trình quét của Google (qua Play Services, không cần quyền camera); máy không có thì chụp ảnh mã rồi đọc. */
+    fun scanWithCamera() {
+        val options = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).enableAutoZoom().build()
+        GmsBarcodeScanning.getClient(ctx, options).startScan()
+            .addOnSuccessListener { code -> code.rawValue?.takeIf { it.isNotBlank() }?.let { onScanned(it) } }
+            .addOnFailureListener {
+                Toast.makeText(
+                    ctx,
+                    tr("Trình quét của Google chưa sẵn sàng, hãy chụp ảnh mã QR để đọc", "Google's scanner isn't ready, take a photo of the QR code instead"),
+                    Toast.LENGTH_LONG,
+                ).show()
+                takePhoto(forScan = true)
+            }
     }
 
     val groups = (defaultGroups() + codes.map { it.group }).filter { it.isNotBlank() }.distinct()
@@ -177,16 +251,26 @@ fun QrScreen() {
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
-                listOf(tr("🔳 Mã QR", "🔳 QR codes"), tr("🔗 Đường dẫn", "🔗 Links")).forEachIndexed { i, l ->
+                listOf(tr("Mã QR", "QR codes"), tr("Đường dẫn", "Links"), tr("Lịch sử", "History")).forEachIndexed { i, l ->
                     SegmentedButton(
                         selected = tab == i,
                         onClick = { tab = i; filter = null },
-                        shape = SegmentedButtonDefaults.itemShape(i, 2),
+                        shape = SegmentedButtonDefaults.itemShape(i, 3),
+                        icon = {},
                     ) { Text(l, maxLines = 1) }
                 }
             }
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Button(onClick = { scanWithCamera() }, Modifier.weight(1f)) { Text(tr("📷 Quét mở link", "📷 Scan to open"), maxLines = 1) }
+                OutlinedButton(onClick = {
+                    scanPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                }) { Text(tr("🖼 Từ ảnh", "🖼 From image"), maxLines = 1) }
+            }
             val used = tabCodes.map { it.group }.filter { it.isNotBlank() }.distinct()
-            if (used.size > 1) {
+            if (tab != 2 && used.size > 1) {
                 Row(
                     Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -197,7 +281,16 @@ fun QrScreen() {
                     }
                 }
             }
-            if (tab == 1) {
+            if (tab == 2) {
+                LinkHistoryList(
+                    visits,
+                    onOpen = { openUrl(ctx, it) },
+                    onCopy = { copy(ctx, it) },
+                    onSave = { linkDraft = newLinkDraft(it) },
+                    onDelete = { LinkHistory.delete(ctx, it) },
+                    onClear = { LinkHistory.clear(ctx) },
+                )
+            } else if (tab == 1) {
                 LinkList(
                     shown,
                     onShowQr = { viewing = it.id },
@@ -258,7 +351,7 @@ fun QrScreen() {
             }
         }
 
-        Box(Modifier.align(Alignment.BottomEnd).padding(16.dp)) {
+        if (tab != 2) Box(Modifier.align(Alignment.BottomEnd).padding(16.dp)) {
             CatFab(
                 onClick = { if (tab == 1) linkDraft = newLinkDraft(clipboardText(ctx)) else addMenu = true },
                 icon = { Icon(Icons.Default.Add, null) },
@@ -276,14 +369,7 @@ fun QrScreen() {
                     text = { Text(tr("📷  Chụp ảnh mã QR", "📷  Take a photo of a QR code")) },
                     onClick = {
                         addMenu = false
-                        val f = File(File(ctx.filesDir, "images").apply { mkdirs() }, "qr_cam_${System.currentTimeMillis()}.jpg")
-                        cameraFile = f.absolutePath
-                        try {
-                            camera.launch(FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", f))
-                        } catch (e: Exception) {
-                            cameraFile = null
-                            Toast.makeText(ctx, tr("Không mở được camera", "Couldn't open the camera"), Toast.LENGTH_SHORT).show()
-                        }
+                        takePhoto(forScan = false)
                     },
                 )
                 DropdownMenuItem(
@@ -298,6 +384,15 @@ fun QrScreen() {
                 CircularProgressIndicator()
             }
         }
+    }
+
+    scannedUrl?.let { url ->
+        ScannedLinkDialog(
+            url,
+            onOpen = { scannedUrl = null; openUrl(ctx, url) },
+            onCopy = { copy(ctx, url) },
+            onDismiss = { scannedUrl = null },
+        )
     }
 
     if (textInput) {
@@ -558,9 +653,11 @@ private fun clipboardText(ctx: Context): String {
     return if (QrStore.urlOf(t) != null) t else ""
 }
 
+/** Mở link bằng trình duyệt / app tương ứng và ghi vào lịch sử. */
 private fun openUrl(ctx: Context, url: String) {
     try {
-        ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url).normalizeScheme()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        LinkHistory.opened(ctx, url)
     } catch (e: Exception) {
         Toast.makeText(ctx, tr("Không mở được link", "Couldn't open the link"), Toast.LENGTH_SHORT).show()
     }
