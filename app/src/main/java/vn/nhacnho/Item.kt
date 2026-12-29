@@ -179,16 +179,17 @@ data class Note(
     val createdAt: Long = System.currentTimeMillis(),
     val deletedAt: Long = 0L,
     val category: String = "",
+    val ink: String = "", // file nét viết tay (Ink.kt), rỗng = không có
 ) {
     val inTrash: Boolean get() = deletedAt > 0
-    val allPaths: Set<String> get() = (images + docs.map { it.path }).filter { it.isNotEmpty() }.toSet()
+    val allPaths: Set<String> get() = (images + docs.map { it.path } + ink).filter { it.isNotEmpty() }.toSet()
 
     fun toJson(): JSONObject = JSONObject()
         .put("id", id).put("day", day).put("text", text)
         .put("images", JSONArray(images))
         .put("docs", JSONArray().apply { docs.forEach { put(it.toJson()) } })
         .put("createdAt", createdAt).put("deletedAt", deletedAt)
-        .put("category", category)
+        .put("category", category).put("ink", ink)
 
     companion object {
         fun fromJson(o: JSONObject): Note {
@@ -203,6 +204,7 @@ data class Note(
                 createdAt = o.optLong("createdAt"),
                 deletedAt = o.optLong("deletedAt", 0L),
                 category = o.optString("category"),
+                ink = o.optString("ink"),
             )
         }
     }

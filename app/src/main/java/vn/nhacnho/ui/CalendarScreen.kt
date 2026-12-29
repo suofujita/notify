@@ -214,7 +214,7 @@ fun CalendarScreen(
             CalEntry(
                 CalKind.NOTE, null, "📒",
                 if (dayNotes.size == 1) tr("1 ghi chú", "1 note") else tr("${dayNotes.size} ghi chú", "${dayNotes.size} notes"),
-                dayNotes.first().text.lineSequence().firstOrNull().orEmpty(), done = false,
+                dayNotes.first().let { n -> n.text.lineSequence().firstOrNull().orEmpty().ifEmpty { if (n.ink.isNotEmpty()) tr("✍️ Viết tay", "✍️ Handwritten") else "" } }, done = false,
             ) { onOpen(Section.NOTES) },
         )
         val dayExp = expenses.filter { it.day == day }

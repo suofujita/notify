@@ -29,28 +29,43 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import vn.nhacnho.Ink
+import vn.nhacnho.InkStroke
 import vn.nhacnho.Media
 import vn.nhacnho.Note
 import vn.nhacnho.dayToMillis
 import vn.nhacnho.tr
 
 /**
- * Ghi chú mở toàn màn hình: trang vở kẻ dòng, chữ to, gõ / sửa thẳng trên trang.
+ * Ghi chú mở toàn màn hình: trang vở kẻ dòng, chữ to, gõ / sửa thẳng trên trang,
+ * bên dưới là trang viết tay bằng bút cảm ứng (InkUi.kt).
  * Bấm ← hoặc nút Back là tự lưu (ghi chú mới mà để trống thì bỏ).
  */
 @Composable
@@ -73,9 +88,41 @@ fun NoteFullScreen(
     var fullImage by remember { mutableStateOf<String?>(null) }
     val isNew = initial.id == 0
 
+    // Viết tay
+    val ctx = LocalContext.current
+    val focus = LocalFocusManager.current
+    val scope = rememberCoroutineScope()
+    val scroll = rememberScrollState()
+    val ink = remember { InkState(Ink.fingerDraws(ctx)) }
+    var savedInk by remember { mutableStateOf<List<InkStroke>?>(if (initial.ink.isEmpty()) emptyList() else null) } // null = chưa đọc được
+    var writing by remember { mutableStateOf(false) }
+    var sheetTop by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        if (initial.ink.isEmpty()) return@LaunchedEffect
+        val list = withContext(Dispatchers.IO) { Ink.load(initial.ink) }
+        if (list == null) error = tr("Không đọc được phần viết tay của ghi chú này.", "Couldn't read this note's handwriting.")
+        else { ink.load(list); savedInk = list }
+    }
+    fun startWriting() {
+        focus.clearFocus() // cất bàn phím
+        writing = true
+        error = null
+    }
+
     fun close() {
-        val empty = text.isBlank() && images.isEmpty() && docs.isEmpty()
-        val note = initial.copy(text = text.trim(), category = category.trim(), images = images, docs = docs)
+        // Chưa đọc được nét cũ thì giữ nguyên file, không ghi đè
+        val inkChanged = savedInk != null && ink.strokes != savedInk
+        val hasInk = if (savedInk == null) true else ink.strokes.isNotEmpty()
+        val empty = text.isBlank() && images.isEmpty() && docs.isEmpty() && !hasInk
+        val inkPath = when {
+            !inkChanged -> initial.ink
+            !hasInk -> ""
+            else -> Ink.save(ctx, ink.strokes) ?: run {
+                error = tr("Không lưu được phần viết tay (máy hết bộ nhớ?).", "Couldn't save the handwriting (storage full?).")
+                return
+            }
+        }
+        val note = initial.copy(text = text.trim(), category = category.trim(), images = images, docs = docs, ink = inkPath)
         when {
             empty && isNew -> { Media.delete(newFiles); onClose() }
             empty -> { error = tr("Ghi chú đang trống. Dùng ⋮ → Xoá nếu muốn bỏ.", "The note is empty. Use ⋮ → Delete to remove it.") }
@@ -111,6 +158,12 @@ fun NoteFullScreen(
                             modifier = Modifier.clickable { editCategory = true },
                         )
                     }
+                    if (!writing) {
+                        TextButton(
+                            onClick = { startWriting(); scope.launch { scroll.animateScrollTo(sheetTop) } },
+                            enabled = savedInk != null,
+                        ) { Text("✍️", fontSize = 20.sp, modifier = Modifier.semantics { contentDescription = tr("Viết tay", "Handwrite") }) }
+                    }
                     TextButton(onClick = { close() }) { Text(tr("Lưu", "Save"), fontWeight = FontWeight.Bold) }
                     Box {
                         IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, tr("Thêm", "More")) }
@@ -130,11 +183,10 @@ fun NoteFullScreen(
                     }
                 }
                 HorizontalDivider(color = style.tape)
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
 
                 // Trang vở
                 Column(
-                    Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
+                    Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll)
                         .linedPaper(style.lines!!.copy(alpha = 0.7f), spacing = 30.dp, margin = 22.dp)
                         .padding(start = 32.dp, end = 16.dp, top = 6.dp, bottom = 32.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -144,7 +196,7 @@ fun NoteFullScreen(
                         onValueChange = { text = it; error = null },
                         textStyle = TextStyle(fontSize = 19.sp, lineHeight = 30.sp, color = MaterialTheme.colorScheme.onSurface),
                         cursorBrush = SolidColor(style.accent),
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 360.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 150.dp),
                         decorationBox = { inner ->
                             Box {
                                 if (text.isEmpty()) {
@@ -157,6 +209,22 @@ fun NoteFullScreen(
                                 inner()
                             }
                         },
+                    )
+                    InkSheet(
+                        state = ink,
+                        writing = writing,
+                        enabled = savedInk != null,
+                        onStartWriting = { startWriting() },
+                        onPenDetected = {
+                            // Lần đầu máy nhận ra bút thật: ngón tay chỉ còn để cuộn, tì tay không ra nét
+                            if (!Ink.penSeen(ctx)) {
+                                Ink.setPenSeen(ctx)
+                                Ink.setFingerDraws(ctx, false)
+                                ink.fingerDraws = false
+                            }
+                        },
+                        onPan = { scroll.dispatchRawDelta(-it) },
+                        modifier = Modifier.onGloballyPositioned { sheetTop = it.positionInParent().y.toInt() },
                     )
                     images.forEach { p ->
                         LocalImage(
@@ -172,6 +240,16 @@ fun NoteFullScreen(
                         onDocsChange = { docs = it },
                         onNewFiles = { newFiles = newFiles + it },
                         onError = { error = it },
+                    )
+                }
+                // Báo lỗi và thanh công cụ nằm dưới đáy: hiện ra giữa lúc đang viết cũng không đẩy trang lệch khỏi đầu bút
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
+                if (writing) {
+                    HorizontalDivider(color = style.tape)
+                    InkToolbar(
+                        ink,
+                        onFingerDraws = { ink.fingerDraws = it; Ink.setFingerDraws(ctx, it) },
+                        onDone = { writing = false },
                     )
                 }
             }

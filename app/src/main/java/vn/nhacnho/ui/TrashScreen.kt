@@ -80,7 +80,7 @@ fun TrashScreen() {
                 { ItemManager.restore(ctx, x) }, { ItemManager.deleteForever(ctx, x) }))
         }
         notes.filter { it.inTrash }.forEach { x ->
-            add(TrashEntry("n${x.id}", tr("Ghi chú ngày", "Daily note"), x.text.ifBlank { tr("(ghi chú ảnh/file)", "(image/file note)") }, x.deletedAt,
+            add(TrashEntry("n${x.id}", tr("Ghi chú ngày", "Daily note"), x.text.ifBlank { if (x.ink.isNotEmpty()) tr("(ghi chú viết tay)", "(handwritten note)") else tr("(ghi chú ảnh/file)", "(image/file note)") }, x.deletedAt,
                 { ItemManager.restore(ctx, x) }, { ItemManager.deleteForever(ctx, x) }))
         }
         expenses.filter { it.inTrash }.forEach { x ->
