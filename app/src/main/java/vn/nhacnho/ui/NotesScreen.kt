@@ -127,6 +127,7 @@ fun NotesScreen(onDelete: (Note) -> Unit) {
                                 if (n.text.isNotBlank()) {
                                     Text(n.text, maxLines = 8, overflow = TextOverflow.Ellipsis)
                                 }
+                                if (n.ink.isNotEmpty()) InkPreview(n.ink)
                                 n.images.forEach { p ->
                                     LocalImage(
                                         p, 1080,

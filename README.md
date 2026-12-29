@@ -18,7 +18,7 @@ Mở menu **☰** ở góc trái để chuyển giữa các mục:
 | ⏰ Báo thức | Lặp theo thứ, chuông kêu liên tục, hiện toàn màn hình khi khoá máy, Tắt / Báo lại 5 phút |
 | ✅ Việc cần làm | Gõ để thêm, tích là xong (gạch ngang, chuyển xuống dưới), có thanh tiến độ |
 | 🛒 Cần mua | Danh sách những thứ cần mua: gõ để thêm, chạm vào món để ghi số lượng và giá, tích khi đã mua (tổng tiền còn dự kiến ở trên). Món có giá khi tích đã mua sẽ hỏi **ghi vào Chi tiêu** hôm nay (loại Mua sắm) |
-| 📒 Ghi chú ngày | Ghi lại điều khó hiểu trong ngày (chữ + ảnh + file), chuyển ngày ◀ ▶, lọc theo **phân loại**. Chạm vào ghi chú là **mở toàn màn hình** (trang vở kẻ dòng, gõ thẳng, bấm ← là tự lưu) |
+| 📒 Ghi chú ngày | Ghi lại điều khó hiểu trong ngày (chữ + ảnh + file), chuyển ngày ◀ ▶, lọc theo **phân loại**. Chạm vào ghi chú là **mở toàn màn hình** (trang vở kẻ dòng, gõ thẳng, bấm ← là tự lưu). **✍️ Viết tay bằng bút cảm ứng** ngay trong ghi chú: bút nhiều màu, đậm nhạt theo lực ấn (bút có hỗ trợ), tô sáng, tẩy (cả nút trên thân bút), hoàn tác; trang tự dài ra khi viết. Bút thường hoặc ngón tay cũng viết được, cuộn bằng hai ngón |
 | 💸 Chi tiêu | Ghi khoản chi theo ngày, tổng ngày/tháng; biểu đồ cột theo ngày trong tháng, theo 6 tháng, và tỉ lệ theo loại. **Tự thêm loại** (＋ Loại mới: emoji + tên, vd ☕ Cà phê), bỏ loại tự thêm; trong tab Theo tháng chạm một loại để xem các khoản chi của loại đó |
 | 🎓 Kết quả học tập | Ba tab. **📋 Điểm chính thức**: QT, CK, điểm học phần, **điểm chữ**, hệ 4, GPA thực tế, CPA, tín chỉ tích lũy, biểu đồ GPA. **🎯 Mục tiêu**: QT mục tiêu, CK mục tiêu, điểm chữ mục tiêu (tự quy đổi từ QT/CK mục tiêu nếu không chọn), **GPA dự kiến của kỳ**, và điểm cuối kỳ cần đạt dựa trên điểm QT chính thức. **🎓 Tích lũy**: tín chỉ đã đạt theo từng nhóm của chương trình 1734 (Điện tử - Viễn thông 2023), chọn mô đun, CPA; điền QT/CK từng môn thì điểm chữ tự nhảy; **📄 Nhập từ PDF** (trang Chương trình đào tạo của CTTBK, in bằng Ctrl+P) để đánh dấu các môn đã qua. Theo Quy chế đào tạo ĐHBK Hà Nội 2023 |
 | 🏅 Điểm rèn luyện | Hai tab. **📋 Bảng điểm**: khung iCTSV cố định (5 phần, tổng 100), luôn hiện đủ, mục đạt có ✅, sửa điểm và minh chứng, xoá minh chứng, xếp loại, mục tiêu, biểu đồ. **📅 Sự kiện ĐRL**: hoạt động sắp tham gia (tên, tiêu chí, số điểm, địa điểm, giờ, thứ), **nhắc trước giờ**; tích "đã tham gia" là tự cộng điểm và ghi minh chứng vào tiêu chí. Có **thời gian kết thúc** (hạn nộp minh chứng): app **nhắc trước khi hết hạn** để bổ sung minh chứng, sự kiện sắp hết hạn hiện đỏ ở đầu danh sách; tích "đã nộp minh chứng" để tắt nhắc |
@@ -85,6 +85,7 @@ app/src/main/java/vn/nhacnho/
 ├── Drl.kt             # khung tiêu chí điểm rèn luyện iCTSV + kỳ 2026.1 điền sẵn
 ├── Repo.kt            # lưu/đọc danh sách (StateFlow)
 ├── AlarmScheduler.kt  # hẹn giờ bằng AlarmManager + ItemManager (lưu & hẹn)
+├── Ink.kt             # nét viết tay trong ghi chú ngày (lưu files/ink), màn viết ở ui/InkUi.kt
 ├── Media.kt           # ghi âm (MediaRecorder), nhập/thu nhỏ/xoay ảnh, xoá file
 ├── RecorderService.kt # ghi âm chạy nền (foreground service)
 ├── Timetable.kt      # đọc thời khoá biểu (TimetableSeed.kt = kỳ 20261), Attendance.kt = điểm danh
