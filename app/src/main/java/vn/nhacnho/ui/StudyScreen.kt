@@ -56,8 +56,7 @@ import vn.nhacnho.LAB_SESSIONS
 import vn.nhacnho.Grade
 import vn.nhacnho.Repo
 import vn.nhacnho.academicRank
-import vn.nhacnho.accumulatedCredits
-import vn.nhacnho.cpa
+import vn.nhacnho.ProgramSummary
 import vn.nhacnho.fmtScore
 import vn.nhacnho.gradeOf
 import vn.nhacnho.projectedGpa
@@ -82,7 +81,7 @@ fun gradeColor(g: Grade?): Color = when (g?.letter) {
     else -> Color.Gray
 }
 
-private fun fmt2(x: Double?) = x?.let { String.format(java.util.Locale.US, "%.2f", it) } ?: "—"
+internal fun fmt2(x: Double?) = x?.let { String.format(java.util.Locale.US, "%.2f", it) } ?: "—"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -91,9 +90,11 @@ fun StudyScreen(onDelete: (Course) -> Unit) {
     val repo = remember { Repo.get(ctx) }
     val all by repo.courses.collectAsState()
     val active = all.filter { !it.inTrash }
+    val program by repo.program.collectAsState()
+    val summary = remember(program, all) { ProgramSummary(program, active) }
     val terms = active.map { it.term }.distinct().sortedBy { termKey(it) }
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
-    var tab by rememberSaveable { mutableIntStateOf(0) } // 0 = điểm chính thức, 1 = mục tiêu
+    var tab by rememberSaveable { mutableIntStateOf(0) } // 0 = điểm chính thức, 1 = mục tiêu, 2 = tích lũy
     val term = when {
         selected == ALL -> ALL
         selected != null && selected in terms -> selected!!
@@ -107,13 +108,19 @@ fun StudyScreen(onDelete: (Course) -> Unit) {
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
-                listOf(tr("📋 Điểm chính thức", "📋 Official"), tr("🎯 Mục tiêu", "🎯 Targets")).forEachIndexed { i, label ->
+                listOf(tr("📋 Chính thức", "📋 Official"), tr("🎯 Mục tiêu", "🎯 Targets"), tr("🎓 Tích lũy", "🎓 Credits")).forEachIndexed { i, label ->
                     SegmentedButton(
                         selected = tab == i,
                         onClick = { tab = i },
-                        shape = SegmentedButtonDefaults.itemShape(i, 2),
-                    ) { Text(label) }
+                        shape = SegmentedButtonDefaults.itemShape(i, 3),
+                        icon = {},
+                    ) { Text(label, maxLines = 1) }
                 }
+            }
+            if (tab == 2) {
+                ProgramTab(program, summary)
+                Spacer(Modifier.height(24.dp))
+                return@Column
             }
             // ---- Chọn kỳ ----
             Row(
@@ -127,7 +134,7 @@ fun StudyScreen(onDelete: (Course) -> Unit) {
             }
 
             if (tab == 0) {
-                OfficialSummary(active, terms, term) { selected = it }
+                OfficialSummary(active, summary, terms, term) { selected = it }
             } else {
                 TargetSummary(active, terms, term)
             }
@@ -146,7 +153,7 @@ fun StudyScreen(onDelete: (Course) -> Unit) {
             Spacer(Modifier.height(96.dp))
         }
 
-        CatFab(
+        if (tab != 2) CatFab(
             onClick = { editing = Course(0, if (term == ALL) (terms.lastOrNull() ?: "2026.1") else term, "") },
             icon = { Icon(Icons.Default.Add, contentDescription = null) },
             text = { Text(tr("Môn học", "Course")) },
@@ -171,8 +178,8 @@ fun StudyScreen(onDelete: (Course) -> Unit) {
 
 /** Tab Điểm chính thức: GPA thực tế, CPA, biểu đồ. */
 @Composable
-private fun OfficialSummary(active: List<Course>, terms: List<String>, term: String, onPickTerm: (String) -> Unit) {
-    val cpaValue = cpa(active)
+private fun OfficialSummary(active: List<Course>, summary: ProgramSummary, terms: List<String>, term: String, onPickTerm: (String) -> Unit) {
+    val cpaValue = summary.cpa
     Card(Modifier.fillMaxWidth().padding(12.dp)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (term != ALL) {
@@ -200,8 +207,8 @@ private fun OfficialSummary(active: List<Course>, terms: List<String>, term: Str
             }
             Text(
                 tr(
-                    "Tổng đã đăng ký ${active.sumOf { it.credits }} tín chỉ · tích lũy ${accumulatedCredits(active)} tín chỉ (môn học lại tính lần cao nhất)",
-                    "Registered ${active.sumOf { it.credits }} credits total · earned ${accumulatedCredits(active)} (retakes count best attempt)",
+                    "Tổng đã đăng ký ${active.sumOf { it.credits }} tín chỉ · tích lũy ${summary.earnedCredits} tín chỉ (môn học lại tính lần cao nhất)",
+                    "Registered ${active.sumOf { it.credits }} credits total · earned ${summary.earnedCredits} (retakes count best attempt)",
                 ),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -417,9 +424,9 @@ private fun ScoreBox(label: String, value: String, modifier: Modifier, bold: Boo
 }
 
 /** "7,5" → 7.5; rỗng → null; ngoài 0–10 → lỗi. */
-private fun parseScore(s: String): Double? = s.replace(',', '.').trim().toDoubleOrNull()
+internal fun parseScore(s: String): Double? = s.replace(',', '.').trim().toDoubleOrNull()
 
-private fun cleanScoreInput(s: String): String {
+internal fun cleanScoreInput(s: String): String {
     val t = s.replace(',', '.').filter { it.isDigit() || it == '.' }
     val i = t.indexOf('.')
     return (if (i < 0) t else t.substring(0, i + 1) + t.substring(i + 1).replace(".", "")).take(5)

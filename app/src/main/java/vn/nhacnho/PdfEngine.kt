@@ -67,6 +67,26 @@ object PdfEngine {
      */
     fun open(file: File, password: String? = null): PdfSource =
         FallbackSource(file, password?.takeIf { it.isNotEmpty() }, engines())
+
+    /** Chữ trong cả file PDF (cần PDFium); ném lỗi nếu máy không chạy được PDFium hoặc file hỏng. */
+    fun text(file: File): String {
+        val c = core ?: throw IllegalStateException("no pdfium")
+        val fd = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+        return try {
+            c.newDocument(fd, null).use { doc ->
+                (0 until doc.getPageCount()).joinToString("\n") { i ->
+                    doc.openPage(i).use { p ->
+                        p.openTextPage().use { t ->
+                            val n = t.textPageCountChars()
+                            if (n > 0) t.textPageGetText(0, n).orEmpty() else ""
+                        }
+                    }
+                }
+            }
+        } finally {
+            runCatching { fd.close() }
+        }
+    }
 }
 
 /** Dùng cách mở đầu tiên được; khi một trang lỗi thì thử các cách còn lại cho trang đó. */

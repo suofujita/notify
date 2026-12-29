@@ -36,6 +36,16 @@ class Repo private constructor(context: Context) {
     private val _courses = MutableStateFlow(loadList("courses") { Course.fromJson(it) })
     val courses: StateFlow<List<Course>> = _courses
 
+    /** Tín chỉ tích lũy theo chương trình đào tạo. */
+    private val _program = MutableStateFlow(ProgramState.fromJson(prefs.getString("program", null)))
+    val program: StateFlow<ProgramState> = _program
+
+    @Synchronized
+    fun saveProgram(p: ProgramState) {
+        _program.value = p
+        prefs.edit().putString("program", p.toJson().toString()).apply()
+    }
+
     private val _wishes = MutableStateFlow(loadList("wishes") { Wish.fromJson(it) })
     val wishes: StateFlow<List<Wish>> = _wishes
 
