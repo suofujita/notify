@@ -54,4 +54,6 @@ dependencies {
     implementation("io.legere:pdfiumandroid:1.0.30")
     // Scan tài liệu giấy thành PDF (trình scan của Google, chạy qua Play Services)
     implementation("com.google.android.gms:play-services-mlkit-document-scanner:16.0.0")
+    // Quét mã QR bằng camera (trình quét của Google, không cần quyền camera)
+    implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
 }

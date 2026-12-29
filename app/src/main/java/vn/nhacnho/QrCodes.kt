@@ -172,6 +172,12 @@ object QrStore {
         return null
     }
 
+    /** Link trong mã QR vừa quét: mã chỉ chứa đúng một link thì giữ nguyên từng ký tự, còn lại tìm như [urlOf]. */
+    fun scannedUrl(content: String): String? {
+        val t = content.trim()
+        return if (Regex("""https?://\S+""", RegexOption.IGNORE_CASE).matches(t)) t else urlOf(t)
+    }
+
     private fun tlv(s: String): Map<String, String> {
         val out = HashMap<String, String>()
         var i = 0

@@ -36,6 +36,11 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.NhacNho">
 
+        <!-- Tải sẵn trình quét mã QR của Google khi cài app -->
+        <meta-data
+            android:name="com.google.mlkit.vision.DEPENDENCIES"
+            android:value="barcode_ui" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"
