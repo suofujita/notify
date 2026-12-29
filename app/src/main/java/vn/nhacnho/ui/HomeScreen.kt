@@ -104,6 +104,7 @@ fun HomeScreen(onOpen: (Section) -> Unit) {
     val recs by repo.recordings.collectAsState()
     val drl by repo.drlTerms.collectAsState()
     val courses by repo.courses.collectAsState()
+    val program by repo.program.collectAsState()
     val tkb by repo.timetable.collectAsState()
     val examState by repo.exams.collectAsState()
     val att by repo.attendance.collectAsState()
@@ -279,7 +280,7 @@ fun HomeScreen(onOpen: (Section) -> Unit) {
         courses.filter { !it.inTrash }.takeIf { it.isNotEmpty() }?.let { cs ->
             val lastTerm = cs.maxBy { it.term.padStart(10, '0') }.term
             val gpa = vn.nhacnho.termGpa(cs.filter { it.term == lastTerm })
-            val cpaV = vn.nhacnho.cpa(cs)
+            val cpaV = remember(program, cs) { vn.nhacnho.ProgramSummary(program, cs).cpa }
             SummaryCard(tr("🎓 Kết quả học tập", "🎓 Grades"), onClick = { onOpen(Section.STUDY) }) {
                 Text(
                     "GPA $lastTerm: " + (gpa?.let { String.format(java.util.Locale.US, "%.2f", it) } ?: "—") +

@@ -167,15 +167,10 @@ fun projectedGpa(courses: List<Course>): Double? =
     )
 
 /** Mỗi môn chỉ tính lần học có điểm cao nhất (học lại / cải thiện). */
-private fun bestAttempts(courses: List<Course>): List<Course> =
+internal fun bestAttempts(courses: List<Course>): List<Course> =
     courses.filter { it.inGpa && it.grade != null }
         .groupBy { it.name.trim().lowercase() }
         .map { (_, list) -> list.maxBy { it.grade!!.point * 100 + (it.score ?: 0.0) } }
-
-fun cpa(courses: List<Course>): Double? = weightedGpa(bestAttempts(courses).map { it.credits to it.grade!!.point })
-
-fun accumulatedCredits(courses: List<Course>): Int =
-    bestAttempts(courses).filter { it.grade!!.letter != "F" }.sumOf { it.credits }
 
 /** Xếp loại học lực theo điểm trung bình thang 4. */
 fun academicRank(gpa: Double): String = when {
